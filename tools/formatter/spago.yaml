@@ -1,0 +1,18 @@
+package:
+  name: stilt-house-formatter
+  dependencies:
+    - tidy-bin
+workspace:
+  packageSet:
+    registry: 77.13.1
+  extraPackages:
+    tidy:
+      git: https://github.com/i-am-the-slime/purescript-tidy.git
+      ref: 8853d8639108651066692d078c2e644772f76b56
+    tidy-bin:
+      git: https://github.com/i-am-the-slime/purescript-tidy.git
+      ref: 8853d8639108651066692d078c2e644772f76b56
+      subdir: bin
+    language-cst-parser:
+      git: https://github.com/i-am-the-slime/purescript-language-cst-parser.git
+      ref: e2b3ef475c8f0f59b42cf045d5f8fb3f9ecffb5c

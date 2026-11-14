@@ -1,0 +1,22 @@
+package:
+  name: stilt-house
+  dependencies:
+    - prelude
+    - effect
+    - enums
+    - foldable-traversable
+    - aff
+    - arrays
+    - maybe
+    - strings
+    - halogen
+    - web-events
+    - web-html
+    - tuples
+  bundle:
+    module: Main
+    outfile: public/app.js
+    platform: browser
+workspace:
+  packageSet:
+    registry: 77.13.1

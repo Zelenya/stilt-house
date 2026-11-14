@@ -1,0 +1,13 @@
+{
+  "languages": {
+    "PureScript": {
+      "format_on_save": "on",
+      "formatter": {
+        "external": {
+          "command": "npm",
+          "arguments": ["run", "--silent", "format:editor"]
+        }
+      }
+    }
+  }
+}

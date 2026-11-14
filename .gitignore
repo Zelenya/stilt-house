@@ -1,0 +1,7 @@
+node_modules/
+.spago/
+output/
+public/app.js
+public/app.js.map
+.DS_Store
+dist/

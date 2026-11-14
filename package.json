@@ -1,0 +1,36 @@
+{
+  "name": "stilt-house",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.15.0 <25",
+    "npm": "11.16.0"
+  },
+  "scripts": {
+    "bundle": "spago bundle",
+    "build": "npm run bundle && vite build",
+    "dev": "npm run bundle && vite",
+    "preview": "vite preview",
+    "test": "spago test",
+    "format": "node tools/formatter/run.mjs format-in-place",
+    "format:check": "node tools/formatter/run.mjs check",
+    "format:editor": "node tools/formatter/run.mjs format"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "4.3.5",
+    "esbuild": "0.28.2",
+    "purescript": "0.15.17",
+    "spago": "1.0.5",
+    "tailwindcss": "4.3.5",
+    "vite": "8.3.6"
+  },
+  "packageManager": "npm@11.16.0",
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "cpu-features": false,
+    "fsevents": false,
+    "ssh2": false,
+    "purescript@0.15.17": true
+  }
+}
