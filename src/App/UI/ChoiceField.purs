@@ -2,6 +2,7 @@ module App.UI.ChoiceField (render) where
 
 import Prelude
 
+import App.UI.CSS (css)
 import App.UI.Choice (Choice(..))
 import Data.Maybe (Maybe(..))
 import Halogen.HTML as HH
@@ -18,7 +19,7 @@ render
      , onChange :: Choice -> action
      }
   -> HH.HTML w action
-render config = HH.div [ HP.class_ (HH.ClassName "grid gap-1") ]
+render config = HH.div [ css "grid gap-1" ]
   [ HH.label [ HP.for config.id ] [ HH.text config.label ]
   , HH.select
       [ HP.id config.id, HP.required true, HE.onValueChange (config.onChange <<< selectedChoice) ]

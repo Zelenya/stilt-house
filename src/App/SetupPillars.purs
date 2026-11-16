@@ -5,6 +5,7 @@ import Prelude
 import App.Pillars (PillarId, Pillars(..))
 import App.Pillars as Pillars
 import App.UI.Button as Button
+import App.UI.CSS (css)
 import App.UI.Choice (Choice)
 import App.UI.Choice as Choice
 import App.UI.ChoiceField as ChoiceField
@@ -88,17 +89,14 @@ dialogRef = H.RefLabel "pillar-setup"
 render :: forall m. State -> H.ComponentHTML Action () m
 render state = HH.dialog
   [ HP.ref dialogRef
-  , HP.class_
-      ( HH.ClassName
-          "w-[360px] max-w-[calc(100%_-_32px)] max-h-[calc(100%_-_32px)] overflow-auto border border-solid border-[#aaa] p-5"
-      )
+  , css "w-[360px] max-w-[calc(100%_-_32px)] max-h-[calc(100%_-_32px)] overflow-auto border border-solid border-[#aaa] p-5"
   , HP.attr (HH.AttrName "aria-labelledby") "setup-title"
   , HE.handler (EventType "cancel") (const CancelRequested)
   ]
   [ HH.form [ HE.onSubmit FormSubmitted ]
       [ HH.h2 [ HP.id "setup-title" ] [ HH.text "Choose four pillars" ]
       , HH.p [ HP.id "setup-description" ] [ HH.text "What needs your attention right now?" ]
-      , HH.div [ HP.class_ (HH.ClassName "mb-5 grid gap-3") ]
+      , HH.div [ css "mb-5 grid gap-3" ]
           $ Pillars.entries state.names <#> \{ id, value } -> ChoiceField.render
               { id: "pillar-" <> show (Pillars.number id)
               , label: "Pillar " <> show (Pillars.number id)
@@ -106,7 +104,7 @@ render state = HH.dialog
               , options: pillarOptions
               , onChange: PillarChanged id
               }
-      , HH.div [ HP.class_ (HH.ClassName "flex flex-wrap items-center gap-2") ]
+      , HH.div [ css "flex flex-wrap items-center gap-2" ]
           [ HH.button [ HP.type_ HP.ButtonSubmit, HP.disabled (not $ canConfirm state) ]
               [ HH.text "Create" ]
           , Button.render "Cancel" CancelRequested

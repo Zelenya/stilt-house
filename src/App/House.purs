@@ -19,6 +19,7 @@ import Prelude
 import App.Pillars (PillarId, Pillars)
 import App.Pillars as Pillars
 import App.UI.Button as Button
+import App.UI.CSS (css)
 import App.UI.Choice (Choice)
 import App.UI.Choice as Choice
 import Data.Array as Array
@@ -108,9 +109,9 @@ renderDraft
    . { change :: Action -> action, finish :: action }
   -> Draft
   -> HH.HTML w action
-renderDraft events house = HH.main [ HP.class_ (HH.ClassName "max-w-[1200px]") ]
-  [ HH.div [ HP.class_ (HH.ClassName "flex flex-wrap items-center gap-2") ]
-      [ HH.h1 [ HP.class_ (HH.ClassName "m-0") ] [ HH.text "house" ]
+renderDraft events house = HH.main [ css "max-w-[1200px]" ]
+  [ HH.div [ css "flex flex-wrap items-center gap-2" ]
+      [ HH.h1 [ css "m-0" ] [ HH.text "house" ]
       , HH.button
           [ HP.type_ HP.ButtonButton
           , HP.disabled (not $ canFinish house)
@@ -118,19 +119,19 @@ renderDraft events house = HH.main [ HP.class_ (HH.ClassName "max-w-[1200px]") ]
           ]
           [ HH.text "Finish" ]
       ]
-  , HH.div [ HP.class_ (HH.ClassName "mt-6 grid grid-cols-1 gap-6 min-[501px]:grid-cols-2 min-[901px]:grid-cols-4") ]
+  , HH.div [ css "mt-6 grid grid-cols-1 gap-6 min-[501px]:grid-cols-2 min-[901px]:grid-cols-4" ]
       $ Pillars.entries house.pillars <#> \{ id, value } -> events.change <$> renderPillar id value
   ]
 
 renderPillar :: forall w. PillarId -> Pillar -> HH.HTML w Action
-renderPillar pillarId pillar = HH.section [ HP.class_ (HH.ClassName "min-w-0 wrap-anywhere") ]
+renderPillar pillarId pillar = HH.section [ css "min-w-0 wrap-anywhere" ]
   [ HH.h2_ [ HH.text (Choice.text pillar.name) ]
   , HK.div [] $ pillar.notes <#> \note -> Tuple (noteKey pillarId note.id) (renderNote pillarId pillar note)
   , Button.render "Add note" (NoteAdded pillarId)
   ]
 
 renderNote :: forall w. PillarId -> Pillar -> Note -> HH.HTML w Action
-renderNote pillarId pillar note = HH.div [ HP.class_ (HH.ClassName "my-4") ]
+renderNote pillarId pillar note = HH.div [ css "my-4" ]
   [ HH.textarea
       [ HP.value note.text
       , HP.rows 3
@@ -138,8 +139,8 @@ renderNote pillarId pillar note = HH.div [ HP.class_ (HH.ClassName "my-4") ]
       , HP.attr (HH.AttrName "aria-label") (name <> " note")
       , HE.onValueInput (NoteChanged pillarId note.id)
       ]
-  , HH.div [ HP.class_ (HH.ClassName "mt-2 flex flex-wrap items-end gap-2") ]
-      [ HH.div [ HP.class_ (HH.ClassName "grid min-w-[110px] flex-1 gap-1") ]
+  , HH.div [ css "mt-2 flex flex-wrap items-end gap-2" ]
+      [ HH.div [ css "grid min-w-[110px] flex-1 gap-1" ]
           [ HH.label [ HP.for weightId ] [ HH.text "Weight" ]
           , HH.select
               [ HP.id weightId
@@ -163,17 +164,17 @@ noteKey pillarId = case _ of
 
 renderSnapshot :: forall w action. action -> Snapshot -> HH.HTML w action
 renderSnapshot newhouse = case _ of
-  Snapshot pillars -> HH.main [ HP.class_ (HH.ClassName "max-w-[1200px]") ]
-    [ HH.div [ HP.class_ (HH.ClassName "flex flex-wrap items-center gap-2") ]
-        [ HH.h1 [ HP.class_ (HH.ClassName "m-0") ] [ HH.text "Finished house" ]
+  Snapshot pillars -> HH.main [ css "max-w-[1200px]" ]
+    [ HH.div [ css "flex flex-wrap items-center gap-2" ]
+        [ HH.h1 [ css "m-0" ] [ HH.text "Finished house" ]
         , Button.render "New house" newhouse
         ]
-    , HH.div [ HP.class_ (HH.ClassName "mt-6 grid grid-cols-1 gap-6 min-[501px]:grid-cols-2 min-[901px]:grid-cols-4") ]
+    , HH.div [ css "mt-6 grid grid-cols-1 gap-6 min-[501px]:grid-cols-2 min-[901px]:grid-cols-4" ]
         $ Pillars.entries pillars <#> \{ value: pillar } ->
-            HH.section [ HP.class_ (HH.ClassName "min-w-0 wrap-anywhere") ]
+            HH.section [ css "min-w-0 wrap-anywhere" ]
               [ HH.h2_ [ HH.text pillar.name ]
-              , HH.div_ $ pillar.notes <#> \note -> HH.div [ HP.class_ (HH.ClassName "my-4") ]
-                  [ HH.p [ HP.class_ (HH.ClassName "whitespace-pre-wrap") ] [ HH.text note.text ]
+              , HH.div_ $ pillar.notes <#> \note -> HH.div [ css "my-4" ]
+                  [ HH.p [ css "whitespace-pre-wrap" ] [ HH.text note.text ]
                   , HH.small_ [ HH.text ("Weight: " <> weightLabel note.weight) ]
                   ]
               ]

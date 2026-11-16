@@ -3,6 +3,7 @@ module App.Onboarding (Step(..), Action(..), update, render) where
 import Prelude
 
 import App.UI.Button as Button
+import App.UI.CSS (css)
 import Data.Bounded.Generic (genericBottom, genericTop)
 import Data.Enum (class Enum, pred, succ)
 import Data.Enum.Generic (genericPred, genericSucc)
@@ -34,16 +35,16 @@ update = case _ of
   BackClicked -> Just <<< fromMaybe bottom <<< pred
 
 render :: forall w. Step -> HH.HTML w Action
-render step = HH.main [ HP.class_ (HH.ClassName "max-w-[440px]") ]
+render step = HH.main [ css "max-w-[440px]" ]
   [ HH.h1_ [ HH.text "Stilt House" ]
   , HH.article
-      [ HP.class_ (HH.ClassName "mb-4 border border-solid border-[#ccc] p-4")
+      [ css "mb-4 border border-solid border-[#ccc] p-4"
       , HP.attr (HH.AttrName "aria-live") "polite"
       ]
       [ HH.h2_ [ HH.text content.title ]
-      , HH.p [ HP.class_ (HH.ClassName "m-0") ] [ HH.text content.body ]
+      , HH.p [ css "m-0" ] [ HH.text content.body ]
       ]
-  , HH.div [ HP.class_ (HH.ClassName "flex flex-wrap items-center gap-2") ]
+  , HH.div [ css "flex flex-wrap items-center gap-2" ]
       [ HH.button
           [ HP.type_ HP.ButtonButton
           , HP.disabled (step == bottom)
