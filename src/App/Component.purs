@@ -4,68 +4,85 @@ import Prelude
 
 import App.House as House
 import App.Onboarding as Onboarding
-import App.SetupPillars as Setup
-import Data.Maybe (maybe)
+import App.Storage as Storage
+import Data.Array as Array
+import Data.Either (either, fromRight)
+import Data.Foldable (for_)
+import Data.Maybe (Maybe(..), isJust, maybe)
+import Data.String.Common (joinWith)
 import Effect.Aff.Class (class MonadAff)
 import Halogen as H
 import Halogen.HTML as HH
+import Halogen.HTML.Properties as HP
 import Type.Proxy (Proxy(..))
 
-type Slots = (setup :: forall query. H.Slot query Setup.Output Unit)
+type Slots = (house :: forall query. H.Slot query House.Output Unit)
 
-data Screen = Onboarding Onboarding.Step | Choosing | Editing House.Draft | Finished House.Snapshot
+type State =
+  { onboarding :: Maybe Onboarding.Step
+  , onboardingError :: Maybe Storage.StorageError
+  , savedHouse :: Maybe House.Board
+  , houseError :: Maybe Storage.StorageError
+  }
 
-data Action
-  = OnboardingChanged Onboarding.Action
-  | SetupFinished Setup.Output
-  | HouseChanged House.Action
-  | FinishClicked
-  | NewBoardClicked
+data Action = OnboardingChanged Onboarding.Action | HouseSaveFinished House.Output
 
-component :: forall query input output m. MonadAff m => H.Component query input output m
+component :: forall query output m. MonadAff m => H.Component query Storage.Loaded output m
 component = H.mkComponent
-  { initialState: const (Onboarding bottom)
+  { initialState
   , render
   , eval: H.mkEval H.defaultEval { handleAction = handleAction }
   }
 
-handleAction
-  :: forall output m. MonadAff m => Action -> H.HalogenM Screen Action Slots output m Unit
-handleAction = case _ of
-  OnboardingChanged action -> H.modify_ case _ of
-    Onboarding step -> maybe Choosing Onboarding (Onboarding.update action step)
-    Choosing -> Choosing
-    Editing board -> Editing board
-    Finished snapshot -> Finished snapshot
-  SetupFinished output -> H.modify_ case _ of
-    Onboarding step -> Onboarding step
-    Choosing -> case output of
-      Setup.Confirmed names -> Editing (House.newDraft names)
-      Setup.Cancelled -> Onboarding top
-    Editing board -> Editing board
-    Finished snapshot -> Finished snapshot
-  HouseChanged action -> H.modify_ case _ of
-    Onboarding step -> Onboarding step
-    Choosing -> Choosing
-    Editing board -> Editing (House.update action board)
-    Finished snapshot -> Finished snapshot
-  FinishClicked -> H.modify_ case _ of
-    Onboarding step -> Onboarding step
-    Choosing -> Choosing
-    Editing board -> if House.canFinish board then Finished (House.freeze board) else Editing board
-    Finished snapshot -> Finished snapshot
-  NewBoardClicked -> H.modify_ case _ of
-    Onboarding step -> Onboarding step
-    Choosing -> Choosing
-    Editing board -> Editing board
-    Finished _ -> Choosing
+initialState :: Storage.Loaded -> State
+initialState saved =
+  { onboarding: case fromRight Storage.Pending saved.onboarding of
+      Storage.Pending -> Just bottom
+      Storage.Complete -> Nothing
+  , onboardingError: either Just (const Nothing) saved.onboarding
+  , savedHouse: fromRight Nothing saved.house
+  , houseError: either Just (const Nothing) saved.house
+  }
 
-render :: forall m. MonadAff m => Screen -> H.ComponentHTML Action Slots m
-render = case _ of
-  Onboarding step -> OnboardingChanged <$> Onboarding.render step
-  Choosing -> HH.div_
-    [ render (Onboarding top)
-    , HH.slot (Proxy :: Proxy "setup") unit Setup.component unit SetupFinished
+handleAction :: forall output m. MonadAff m => Action -> H.HalogenM State Action Slots output m Unit
+handleAction = case _ of
+  OnboardingChanged action -> do
+    { onboarding } <- H.get
+    for_ onboarding \step -> case Onboarding.update action step of
+      Just next -> H.modify_ _ { onboarding = Just next }
+      Nothing -> do
+        onboardingError <- Storage.completeOnboarding
+        H.modify_ _ { onboarding = Nothing, onboardingError = onboardingError }
+  HouseSaveFinished result -> do
+    { houseError } <- H.get
+    let
+      nextError = case result of
+        House.Saved -> Nothing
+        House.SaveFailed -> Just Storage.WriteFailed
+    when (nextError /= houseError) (H.modify_ _ { houseError = nextError })
+
+render :: forall m. MonadAff m => State -> H.ComponentHTML Action Slots m
+render state = HH.div_
+  [ renderStorageStatus state
+  , case state.onboarding of
+      Just step -> OnboardingChanged <$> Onboarding.render finishLabel step
+      Nothing -> HH.slot (Proxy :: Proxy "house") unit (House.component saveHouse) state.savedHouse HouseSaveFinished
+  ]
+  where
+  finishLabel = if isJust state.savedHouse then "Continue to house" else "Choose pillars"
+  saveHouse board = maybe House.Saved (const House.SaveFailed) <$> Storage.saveHouse board
+
+renderStorageStatus :: forall w action. State -> HH.HTML w action
+renderStorageStatus state = case notices of
+  [] -> HH.text ""
+  _ -> HH.p [ HP.attr (HH.AttrName "role") "status" ] [ HH.text (joinWith " " notices) ]
+  where
+  notices = Array.catMaybes
+    [ message "onboarding progress" <$> state.onboardingError
+    , message "house" <$> houseError
     ]
-  Editing board -> House.renderDraft { change: HouseChanged, finish: FinishClicked } board
-  Finished snapshot -> House.renderSnapshot NewBoardClicked snapshot
+  houseError = if isJust state.onboarding then Nothing else state.houseError
+  message subject = case _ of
+    Storage.ReadFailed -> "Couldn’t load " <> subject <> " from the browser storage"
+    Storage.Unrecognized -> "Loaded " <> subject <> " data couldn’t be parsed"
+    Storage.WriteFailed -> "Couldn’t save " <> subject <> " in this browser"

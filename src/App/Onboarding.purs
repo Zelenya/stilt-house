@@ -14,9 +14,7 @@ import Halogen.HTML.Events as HE
 import Halogen.HTML.Properties as HP
 
 data Step = First | PillarsIntro | NotesIntro | FinishIntro
-  derive (Eq, Ord)
-
-derive instance Generic Step _
+  derive (Eq, Ord, Generic)
 
 instance Bounded Step where
   bottom = genericBottom
@@ -34,8 +32,8 @@ update = case _ of
   NextClicked -> succ
   BackClicked -> Just <<< fromMaybe bottom <<< pred
 
-render :: forall w. Step -> HH.HTML w Action
-render step = HH.main [ css "max-w-[440px]" ]
+render :: forall w. String -> Step -> HH.HTML w Action
+render finishLabel step = HH.main [ css "max-w-[440px]" ]
   [ HH.h1_ [ HH.text "Stilt House" ]
   , HH.article
       [ css "mb-4 border border-solid border-[#ccc] p-4"
@@ -51,7 +49,7 @@ render step = HH.main [ css "max-w-[440px]" ]
           , HE.onClick (const BackClicked)
           ]
           [ HH.text "Back" ]
-      , Button.render (if step == top then "Choose pillars" else "Next") NextClicked
+      , Button.render (if step == top then finishLabel else "Next") NextClicked
       ]
   ]
   where

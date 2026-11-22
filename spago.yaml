@@ -13,6 +13,11 @@ package:
     - web-events
     - web-html
     - tuples
+    - either
+    - exceptions
+    - web-storage
+    - web-uievents
+    - yoga-json
   bundle:
     module: Main
     outfile: public/app.js

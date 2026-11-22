@@ -1,56 +1,113 @@
 module App.House
-  ( NoteId(..)
-  , Weight(..)
+  ( Weight(..)
   , Note
   , Pillar
   , Draft
-  , Snapshot
-  , Action(..)
-  , newDraft
-  , update
-  , canFinish
-  , freeze
-  , renderDraft
-  , renderSnapshot
+  , Snapshot(..)
+  , Board(..)
+  , Output(..)
+  , component
   ) where
 
 import Prelude
 
 import App.Pillars (PillarId, Pillars)
 import App.Pillars as Pillars
+import App.SetupPillars as Setup
 import App.UI.Button as Button
 import App.UI.CSS (css)
-import App.UI.Choice (Choice)
-import App.UI.Choice as Choice
 import Data.Array as Array
-import Data.Foldable (any)
-import Data.Maybe (fromMaybe)
-import Data.String.Common (trim)
-import Data.Tuple (Tuple(..))
-import Halogen.HTML.Elements.Keyed as HK
+import Data.Foldable (any, for_)
+import Data.Generic.Rep (class Generic)
+import Data.Maybe (Maybe(..), fromMaybe, maybe)
+import Data.String.Common (toLower, trim)
+import Effect (Effect)
+import Effect.Aff.Class (class MonadAff)
+import Halogen as H
 import Halogen.HTML as HH
 import Halogen.HTML.Events as HE
 import Halogen.HTML.Properties as HP
-
-newtype NoteId = NoteId Int
-  derive (Eq)
+import Type.Proxy (Proxy(..))
+import Yoga.JSON (class ReadForeign, class WriteForeign)
+import Yoga.JSON.Generics.EnumSumRep as Enum
 
 data Weight = Normal | Heavy
-  derive (Eq)
+  derive (Eq, Generic)
 
-type Note = { id :: NoteId, text :: String, weight :: Weight }
-type Pillar = { name :: Choice, notes :: Array Note, nextNoteId :: Int }
-type Draft = { pillars :: Pillars Pillar }
-type SavedNote = { text :: String, weight :: Weight }
-type SavedPillar = { name :: String, notes :: Array SavedNote }
+instance ReadForeign Weight where
+  readImpl = Enum.genericReadForeignEnum weightJsonOptions
 
-newtype Snapshot = Snapshot (Pillars SavedPillar)
+instance WriteForeign Weight where
+  writeImpl = Enum.genericWriteForeignEnum weightJsonOptions
+
+weightJsonOptions :: Enum.Options
+weightJsonOptions = { toConstructorName: toLower }
+
+type Note = { text :: String, weight :: Weight }
+type Pillar = { name :: String, notes :: Array Note }
+type Draft = Pillars Pillar
+
+newtype Snapshot = Snapshot (Pillars Pillar)
+
+data Board = DraftBoard Draft | FinishedBoard Snapshot
 
 data Action
-  = NoteChanged PillarId NoteId String
-  | WeightChanged PillarId NoteId Weight
+  = NoteChanged PillarId Int String
+  | WeightChanged PillarId Int Weight
   | NoteAdded PillarId
-  | NoteRemoved PillarId NoteId
+  | NoteRemoved PillarId Int
+
+type Slots = (setup :: forall query. H.Slot query Setup.Output Unit)
+
+data Screen = Choosing (Maybe Board) | Showing Board
+
+data Output = Saved | SaveFailed
+
+data ComponentAction
+  = SetupFinished Setup.Output
+  | DraftChanged Action
+  | FinishClicked
+  | RestartClicked
+
+component :: forall query m. MonadAff m => (Board -> Effect Output) -> H.Component query (Maybe Board) Output m
+component save = H.mkComponent
+  { initialState: maybe (Choosing Nothing) Showing
+  , render
+  , eval: H.mkEval H.defaultEval { handleAction = handleAction save }
+  }
+
+handleAction
+  :: forall m
+   . MonadAff m
+  => (Board -> Effect Output)
+  -> ComponentAction
+  -> H.HalogenM Screen ComponentAction Slots Output m Unit
+handleAction save action = do
+  screen <- H.get
+  case action, screen of
+    SetupFinished (Setup.Confirmed names), Choosing _ -> saveBoard (DraftBoard (newDraft names))
+    SetupFinished Setup.Cancelled, Choosing previous -> for_ previous (H.put <<< Showing)
+    RestartClicked, Showing board -> H.put (Choosing (Just board))
+    DraftChanged change, Showing (DraftBoard draft) -> saveBoard (DraftBoard (update change draft))
+    FinishClicked, Showing (DraftBoard draft) ->
+      when (canFinish draft) (saveBoard (FinishedBoard (freeze draft)))
+    _, _ -> pure unit
+  where
+  saveBoard board = do
+    result <- H.liftEffect (save board)
+    H.put (Showing board)
+    H.raise result
+
+render :: forall m. MonadAff m => Screen -> H.ComponentHTML ComponentAction Slots m
+render = case _ of
+  Choosing Nothing -> setup false
+  Choosing (Just previous) -> HH.div_ [ renderBoard previous, setup true ]
+  Showing board -> renderBoard board
+  where
+  setup replacing = HH.slot (Proxy :: Proxy "setup") unit Setup.component replacing SetupFinished
+  renderBoard = case _ of
+    DraftBoard draft -> renderDraft draft
+    FinishedBoard snapshot -> renderSnapshot snapshot
 
 weightOptions :: Array Weight
 weightOptions = [ Normal, Heavy ]
@@ -60,114 +117,97 @@ weightLabel = case _ of
   Normal -> "Normal"
   Heavy -> "Heavy"
 
-newDraft :: Pillars Choice -> Draft
-newDraft names =
-  { pillars: names <#> \name ->
-      { name
-      , notes: [ { id: NoteId 0, text: "", weight: Normal } ]
-      , nextNoteId: 1
-      }
-  }
+newDraft :: Pillars String -> Draft
+newDraft names = names <#> \name ->
+  { name, notes: [ blankNote ] }
+
+blankNote :: Note
+blankNote = { text: "", weight: Normal }
 
 update :: Action -> Draft -> Draft
 update = case _ of
-  NoteChanged pillarId noteId text -> changeNote pillarId noteId $ \note -> note { text = text }
-  WeightChanged pillarId noteId weight -> changeNote pillarId noteId $ \note -> note { weight = weight }
-  NoteAdded pillarId -> changePillar pillarId \pillar -> pillar
-    { notes = Array.snoc pillar.notes
-        { id: NoteId pillar.nextNoteId, text: "", weight: Normal }
-    , nextNoteId = pillar.nextNoteId + 1
-    }
-  NoteRemoved pillarId noteId -> changePillar pillarId \pillar -> pillar
-    { notes = Array.filter (\note -> note.id /= noteId) pillar.notes }
+  NoteChanged pillarId index text -> changeNote pillarId index $ \note -> note { text = text }
+  WeightChanged pillarId index weight -> changeNote pillarId index $ \note -> note { weight = weight }
+  NoteAdded pillarId -> Pillars.modify pillarId \pillar -> pillar
+    { notes = Array.snoc pillar.notes blankNote }
+  NoteRemoved pillarId index -> Pillars.modify pillarId \pillar -> pillar
+    { notes = fromMaybe pillar.notes (Array.deleteAt index pillar.notes) }
 
-changePillar :: PillarId -> (Pillar -> Pillar) -> Draft -> Draft
-changePillar target transform house = house
-  { pillars = Pillars.modify target transform house.pillars }
-
-changeNote :: PillarId -> NoteId -> (Note -> Note) -> Draft -> Draft
-changeNote pillarId noteId transform = changePillar pillarId \pillar -> pillar
-  { notes = pillar.notes <#> \note -> if note.id == noteId then transform note else note }
+changeNote :: PillarId -> Int -> (Note -> Note) -> Draft -> Draft
+changeNote pillarId index transform = Pillars.modify pillarId \pillar -> pillar
+  { notes = fromMaybe pillar.notes (Array.modifyAt index transform pillar.notes) }
 
 canFinish :: Draft -> Boolean
-canFinish house =
-  any (Array.any hasText <<< _.notes) house.pillars
+canFinish = any (Array.any hasText <<< _.notes)
   where
   hasText note = trim note.text /= ""
 
 freeze :: Draft -> Snapshot
-freeze house = Snapshot $ savePillar <$> house.pillars
+freeze house = Snapshot $ house <#> \pillar ->
+  pillar { notes = Array.mapMaybe saveNote pillar.notes }
   where
-  savePillar pillar =
-    { name: Choice.text pillar.name
-    , notes: saveNote <$> Array.filter (\note -> trim note.text /= "") pillar.notes
-    }
-  saveNote note = { text: trim note.text, weight: note.weight }
+  saveNote note =
+    let
+      text = trim note.text
+    in
+      if text == "" then Nothing else Just (note { text = text })
 
-renderDraft
-  :: forall w action
-   . { change :: Action -> action, finish :: action }
-  -> Draft
-  -> HH.HTML w action
-renderDraft events house = HH.main [ css "max-w-[1200px]" ]
+renderDraft :: forall w. Draft -> HH.HTML w ComponentAction
+renderDraft house = HH.main [ css "max-w-[1200px]" ]
   [ HH.div [ css "flex flex-wrap items-center gap-2" ]
       [ HH.h1 [ css "m-0" ] [ HH.text "house" ]
       , HH.button
           [ HP.type_ HP.ButtonButton
           , HP.disabled (not $ canFinish house)
-          , HE.onClick (const events.finish)
+          , HE.onClick (const FinishClicked)
           ]
           [ HH.text "Finish" ]
+      , Button.render "Restart" RestartClicked
       ]
   , HH.div [ css "mt-6 grid grid-cols-1 gap-6 min-[501px]:grid-cols-2 min-[901px]:grid-cols-4" ]
-      $ Pillars.entries house.pillars <#> \{ id, value } -> events.change <$> renderPillar id value
+      $ Pillars.entries house <#> \{ id, value } -> DraftChanged <$> renderPillar id value
   ]
 
 renderPillar :: forall w. PillarId -> Pillar -> HH.HTML w Action
 renderPillar pillarId pillar = HH.section [ css "min-w-0 wrap-anywhere" ]
-  [ HH.h2_ [ HH.text (Choice.text pillar.name) ]
-  , HK.div [] $ pillar.notes <#> \note -> Tuple (noteKey pillarId note.id) (renderNote pillarId pillar note)
+  [ HH.h2_ [ HH.text pillar.name ]
+  , HH.div_ $ Array.mapWithIndex (renderNote pillarId pillar.name) pillar.notes
   , Button.render "Add note" (NoteAdded pillarId)
   ]
 
-renderNote :: forall w. PillarId -> Pillar -> Note -> HH.HTML w Action
-renderNote pillarId pillar note = HH.div [ css "my-4" ]
+renderNote :: forall w. PillarId -> String -> Int -> Note -> HH.HTML w Action
+renderNote pillarId pillarName index note = HH.div [ css "my-4" ]
   [ HH.textarea
       [ HP.value note.text
       , HP.rows 3
       , HP.placeholder "Note"
-      , HP.attr (HH.AttrName "aria-label") (name <> " note")
-      , HE.onValueInput (NoteChanged pillarId note.id)
+      , HP.attr (HH.AttrName "aria-label") (pillarName <> " note")
+      , HE.onValueInput (NoteChanged pillarId index)
       ]
   , HH.div [ css "mt-2 flex flex-wrap items-end gap-2" ]
       [ HH.div [ css "grid min-w-[110px] flex-1 gap-1" ]
           [ HH.label [ HP.for weightId ] [ HH.text "Weight" ]
           , HH.select
               [ HP.id weightId
-              , HE.onValueChange (WeightChanged pillarId note.id <<< selectedWeight)
+              , HE.onValueChange (WeightChanged pillarId index <<< selectedWeight)
               ]
               $ weightOptions <#> \weight -> HH.option
                   [ HP.value (weightLabel weight), HP.selected (note.weight == weight) ]
                   [ HH.text (weightLabel weight) ]
           ]
-      , Button.render "Remove" (NoteRemoved pillarId note.id)
+      , Button.render "Remove" (NoteRemoved pillarId index)
       ]
   ]
   where
-  name = Choice.text pillar.name
-  weightId = "weight-" <> noteKey pillarId note.id
+  weightId = "weight-" <> show (Pillars.number pillarId) <> "-" <> show index
   selectedWeight value = fromMaybe note.weight (Array.find (\weight -> weightLabel weight == value) weightOptions)
 
-noteKey :: PillarId -> NoteId -> String
-noteKey pillarId = case _ of
-  NoteId value -> "pillar-" <> show (Pillars.number pillarId) <> "-note-" <> show value
-
-renderSnapshot :: forall w action. action -> Snapshot -> HH.HTML w action
-renderSnapshot newhouse = case _ of
+renderSnapshot :: forall w. Snapshot -> HH.HTML w ComponentAction
+renderSnapshot = case _ of
   Snapshot pillars -> HH.main [ css "max-w-[1200px]" ]
     [ HH.div [ css "flex flex-wrap items-center gap-2" ]
         [ HH.h1 [ css "m-0" ] [ HH.text "Finished house" ]
-        , Button.render "New house" newhouse
+        , Button.render "Restart" RestartClicked
         ]
     , HH.div [ css "mt-6 grid grid-cols-1 gap-6 min-[501px]:grid-cols-2 min-[901px]:grid-cols-4" ]
         $ Pillars.entries pillars <#> \{ value: pillar } ->

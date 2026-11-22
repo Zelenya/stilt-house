@@ -6,10 +6,10 @@ import Data.Enum.Generic (genericFromEnum)
 import Data.Foldable (class Foldable)
 import Data.Generic.Rep (class Generic)
 import Data.Traversable (class Traversable)
+import Yoga.JSON (class ReadForeign, class WriteForeign)
 
 data PillarId = First | Second | Third | Fourth
-
-derive instance Generic PillarId _
+  derive (Generic)
 
 newtype Pillars a = Pillars
   { first :: a
@@ -18,6 +18,9 @@ newtype Pillars a = Pillars
   , fourth :: a
   }
   derive (Functor, Foldable, Traversable)
+
+derive newtype instance ReadForeign a => ReadForeign (Pillars a)
+derive newtype instance WriteForeign a => WriteForeign (Pillars a)
 
 entries :: forall a. Pillars a -> Array { id :: PillarId, value :: a }
 entries = case _ of
