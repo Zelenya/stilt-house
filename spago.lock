@@ -17,6 +17,7 @@
             "prelude",
             "strings",
             "tuples",
+            "web-dom",
             "web-events",
             "web-html",
             "web-storage",

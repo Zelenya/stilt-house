@@ -15,6 +15,7 @@ package:
     - tuples
     - either
     - exceptions
+    - web-dom
     - web-storage
     - web-uievents
     - yoga-json

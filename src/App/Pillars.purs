@@ -9,7 +9,7 @@ import Data.Traversable (class Traversable)
 import Yoga.JSON (class ReadForeign, class WriteForeign)
 
 data PillarId = First | Second | Third | Fourth
-  derive (Generic)
+  derive (Eq, Ord, Generic)
 
 newtype Pillars a = Pillars
   { first :: a
