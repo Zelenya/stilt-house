@@ -7,25 +7,27 @@ import App.Onboarding as Onboarding
 import App.Storage as Storage
 import Data.Array as Array
 import Data.Either (either, fromRight)
-import Data.Foldable (for_)
-import Data.Maybe (Maybe(..), isJust, maybe)
+import Data.Maybe (Maybe(..), maybe)
 import Data.String.Common (joinWith)
 import Effect.Aff.Class (class MonadAff)
 import Halogen as H
 import Halogen.HTML as HH
-import Halogen.HTML.Properties as HP
+import Halogen.HTML.Properties.ARIA as ARIA
 import Type.Proxy (Proxy(..))
 
-type Slots = (house :: forall query. H.Slot query House.Output Unit)
+type Slots =
+  ( onboarding :: forall query. H.Slot query Unit Unit
+  , house :: H.Slot House.Query House.Output Unit
+  )
 
 type State =
-  { onboarding :: Maybe Onboarding.Step
+  { onboarding :: Storage.OnboardingStatus
   , onboardingError :: Maybe Storage.StorageError
   , savedHouse :: Maybe House.Board
   , houseError :: Maybe Storage.StorageError
   }
 
-data Action = OnboardingChanged Onboarding.Action | HouseSaveFinished House.Output
+data Action = OnboardingFinished | HouseSaveFinished House.Output
 
 component :: forall query output m. MonadAff m => H.Component query Storage.Loaded output m
 component = H.mkComponent
@@ -36,9 +38,7 @@ component = H.mkComponent
 
 initialState :: Storage.Loaded -> State
 initialState saved =
-  { onboarding: case fromRight Storage.Pending saved.onboarding of
-      Storage.Pending -> Just bottom
-      Storage.Complete -> Nothing
+  { onboarding: fromRight Storage.Pending saved.onboarding
   , onboardingError: either Just (const Nothing) saved.onboarding
   , savedHouse: fromRight Nothing saved.house
   , houseError: either Just (const Nothing) saved.house
@@ -46,13 +46,10 @@ initialState saved =
 
 handleAction :: forall output m. MonadAff m => Action -> H.HalogenM State Action Slots output m Unit
 handleAction = case _ of
-  OnboardingChanged action -> do
-    { onboarding } <- H.get
-    for_ onboarding \step -> case Onboarding.update action step of
-      Just next -> H.modify_ _ { onboarding = Just next }
-      Nothing -> do
-        onboardingError <- Storage.completeOnboarding
-        H.modify_ _ { onboarding = Nothing, onboardingError = onboardingError }
+  OnboardingFinished -> do
+    onboardingError <- Storage.completeOnboarding
+    H.modify_ _ { onboarding = Storage.Complete, onboardingError = onboardingError }
+    H.tell (Proxy :: _ "house") unit House.Focus
   HouseSaveFinished result -> do
     { houseError } <- H.get
     let
@@ -62,27 +59,32 @@ handleAction = case _ of
     when (nextError /= houseError) (H.modify_ _ { houseError = nextError })
 
 render :: forall m. MonadAff m => State -> H.ComponentHTML Action Slots m
-render state = HH.div_
-  [ renderStorageStatus state
-  , case state.onboarding of
-      Just step -> OnboardingChanged <$> Onboarding.render finishLabel step
-      Nothing -> HH.slot (Proxy :: Proxy "house") unit (House.component saveHouse) state.savedHouse HouseSaveFinished
-  ]
+render state = case state.onboarding of
+  Storage.Pending -> HH.slot (Proxy :: _ "onboarding") unit Onboarding.component
+    (onboardingErrorMessage state)
+    (const OnboardingFinished)
+  Storage.Complete -> HH.div_
+    [ renderStorageStatus state
+    , HH.slot (Proxy :: _ "house") unit (House.component saveHouse) state.savedHouse HouseSaveFinished
+    ]
   where
-  finishLabel = if isJust state.savedHouse then "Continue to house" else "Choose pillars"
   saveHouse board = maybe House.Saved (const House.SaveFailed) <$> Storage.saveHouse board
 
 renderStorageStatus :: forall w action. State -> HH.HTML w action
 renderStorageStatus state = case notices of
   [] -> HH.text ""
-  _ -> HH.p [ HP.attr (HH.AttrName "role") "status" ] [ HH.text (joinWith " " notices) ]
+  _ -> HH.p [ ARIA.role "status" ] [ HH.text (joinWith " " notices) ]
   where
   notices = Array.catMaybes
-    [ message "onboarding progress" <$> state.onboardingError
-    , message "house" <$> houseError
+    [ onboardingErrorMessage state
+    , storageMessage "house" <$> state.houseError
     ]
-  houseError = if isJust state.onboarding then Nothing else state.houseError
-  message subject = case _ of
-    Storage.ReadFailed -> "Couldn’t load " <> subject <> " from the browser storage"
-    Storage.Unrecognized -> "Loaded " <> subject <> " data couldn’t be parsed"
-    Storage.WriteFailed -> "Couldn’t save " <> subject <> " in this browser"
+
+onboardingErrorMessage :: State -> Maybe String
+onboardingErrorMessage state = storageMessage "onboarding progress" <$> state.onboardingError
+
+storageMessage :: String -> Storage.StorageError -> String
+storageMessage subject = case _ of
+  Storage.ReadFailed -> "Couldn’t load " <> subject <> " from the browser storage"
+  Storage.Unrecognized -> "Loaded " <> subject <> " data couldn’t be parsed"
+  Storage.WriteFailed -> "Couldn’t save " <> subject <> " in this browser"

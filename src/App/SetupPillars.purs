@@ -1,4 +1,4 @@
-module App.SetupPillars (Output(..), component) where
+module App.SetupPillars (Query(..), Output(..), component) where
 
 import Prelude
 
@@ -10,7 +10,7 @@ import App.UI.Combobox as Combobox
 import Data.Array as Array
 import Data.Foldable (all, for_)
 import Data.Maybe (Maybe(..), isNothing)
-import Data.String.Common (trim)
+import Data.String.Common (toLower, trim)
 import Data.Traversable (traverse)
 import Effect.Aff.Class (class MonadAff)
 import Halogen as H
@@ -20,7 +20,9 @@ import Halogen.HTML.Properties as HP
 import Type.Proxy (Proxy(..))
 import Web.Event.Event (EventType(..))
 import Web.HTML.HTMLDialogElement as Dialog
+import Web.HTML.HTMLElement as HTMLElement
 
+data Query a = Focus a
 data Output = Confirmed (Pillars String) | Cancelled
 
 type Slots = (choice :: forall query. H.Slot query Combobox.Value PillarId)
@@ -33,12 +35,13 @@ data Action
   | ReplaceClicked
   | CancelRequested
 
-component :: forall query m. MonadAff m => H.Component query Boolean Output m
+component :: forall m. MonadAff m => H.Component Query Boolean Output m
 component = H.mkComponent
   { initialState
   , render
   , eval: H.mkEval H.defaultEval
       { handleAction = handleAction
+      , handleQuery = handleQuery
       , initialize = Just Initialized
       }
   }
@@ -50,6 +53,15 @@ initialState replacing =
   }
   where
   blank = Combobox.Editing ""
+
+handleQuery :: forall m a. MonadAff m => Query a -> H.HalogenM State Action Slots Output m (Maybe a)
+handleQuery = case _ of
+  Focus reply -> do
+    heading <- H.getHTMLElementRef headingRef
+    for_ heading \element -> H.liftEffect do
+      HTMLElement.setTabIndex (-1) element
+      HTMLElement.focus element
+    pure (Just reply)
 
 handleAction :: forall m. MonadAff m => Action -> H.HalogenM State Action Slots Output m Unit
 handleAction = case _ of
@@ -81,6 +93,9 @@ validateNames names =
 dialogRef :: H.RefLabel
 dialogRef = H.RefLabel "pillar-setup"
 
+headingRef :: H.RefLabel
+headingRef = H.RefLabel "pillar-setup-heading"
+
 render :: forall m. MonadAff m => State -> H.ComponentHTML Action Slots m
 render state =
   if state.replacing then
@@ -94,7 +109,7 @@ render state =
   else HH.main [ css "max-w-[360px]" ] fields
   where
   fields =
-    [ HH.h1 [ HP.id "setup-title" ] [ HH.text "Choose four pillars" ]
+    [ HH.h1 [ css "focus:outline-none", HP.id "setup-title", HP.ref headingRef ] [ HH.text "Choose four pillars" ]
     , if state.replacing then HH.text ""
       else HH.p_ [ HH.text "Press Enter or leave the field to confirm a typed name." ]
     , HH.div [ css "mb-5 grid gap-3" ]
@@ -127,13 +142,16 @@ render state =
     number = show (Pillars.number id)
     takenNames = selectedNameKeys (Pillars.modify id (const $ Combobox.Editing "") state.names)
     validate name =
-      if Array.elem (Combobox.nameKey name) takenNames then Just "Already selected"
+      if Array.elem (pillarNameKey name) takenNames then Just "Already selected"
       else Nothing
 
 selectedNameKeys :: Pillars Combobox.Value -> Array String
 selectedNameKeys names = Array.fromFoldable names
-  # map (Combobox.nameKey <<< Combobox.valueText)
+  # map (pillarNameKey <<< Combobox.valueText)
   # Array.filter (_ /= "")
+
+pillarNameKey :: String -> String
+pillarNameKey = toLower <<< trim
 
 pillarOptions :: Array String
 pillarOptions =

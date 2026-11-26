@@ -1,4 +1,4 @@
-module App.UI.Combobox (Input, Value(..), component, nameKey, valueText) where
+module App.UI.Combobox (Input, Value(..), component, valueText) where
 
 import Prelude
 
@@ -121,8 +121,8 @@ handleAction = case _ of
     if input.value == value || isJust (input.validate name) then closeMenu
     else setValue value Closed
 
-nameKey :: String -> String
-nameKey = toLower <<< trim
+matchKey :: String -> String
+matchKey = toLower <<< trim
 
 matchNames :: Input -> { options :: Array String, customName :: Maybe String, typedName :: Maybe String }
 matchNames input =
@@ -133,9 +133,9 @@ matchNames input =
   where
   name = trim (valueText input.value)
   query = toLower name
-  presets = Array.filter (contains (Pattern query) <<< nameKey) input.options
+  presets = Array.filter (contains (Pattern query) <<< matchKey) input.options
   valid = name /= "" && isNothing (input.validate name)
-  exact = if valid then Array.find (\option -> nameKey option == query) presets else Nothing
+  exact = if valid then Array.find (\option -> matchKey option == query) presets else Nothing
   customName = if valid && isNothing exact then Just name else Nothing
 
 expanded :: Array String -> Popup -> Boolean
@@ -179,6 +179,7 @@ render { input, popup } = HH.div [ css "grid min-w-0 gap-1" ]
   , HH.div [ css "relative" ]
       [ HH.input $
           [ HP.id input.id
+          , css "focus:outline-2 focus:outline-offset-2 focus:outline-[#53685a]"
           , HP.required true
           , HP.value name
           , HP.placeholder "Choose or type a name"
@@ -186,7 +187,6 @@ render { input, popup } = HH.div [ css "grid min-w-0 gap-1" ]
           , ARIA.role "combobox"
           , ARIA.autoComplete "list"
           , ARIA.expanded (show open)
-          , HE.onFocus (const Opened)
           , HE.onClick (const Opened)
           , HE.onValueInput Typed
           , HE.onBlur (const Blurred)

@@ -5,6 +5,7 @@ module App.House
   , Draft
   , Snapshot(..)
   , Board(..)
+  , Query(..)
   , Output(..)
   , component
   ) where
@@ -28,6 +29,7 @@ import Halogen.HTML as HH
 import Halogen.HTML.Events as HE
 import Halogen.HTML.Properties as HP
 import Type.Proxy (Proxy(..))
+import Web.HTML.HTMLElement as HTMLElement
 import Yoga.JSON (class ReadForeign, class WriteForeign)
 import Yoga.JSON.Generics.EnumSumRep as Enum
 
@@ -57,9 +59,11 @@ data Action
   | NoteAdded PillarId
   | NoteRemoved PillarId Int
 
-type Slots = (setup :: forall query. H.Slot query Setup.Output Unit)
+type Slots = (setup :: H.Slot Setup.Query Setup.Output Unit)
 
 data Screen = Choosing (Maybe Board) | Showing Board
+
+data Query a = Focus a
 
 data Output = Saved | SaveFailed
 
@@ -69,12 +73,23 @@ data ComponentAction
   | FinishClicked
   | RestartClicked
 
-component :: forall query m. MonadAff m => (Board -> Effect Output) -> H.Component query (Maybe Board) Output m
+component :: forall m. MonadAff m => (Board -> Effect Output) -> H.Component Query (Maybe Board) Output m
 component save = H.mkComponent
   { initialState: maybe (Choosing Nothing) Showing
   , render
-  , eval: H.mkEval H.defaultEval { handleAction = handleAction save }
+  , eval: H.mkEval H.defaultEval { handleAction = handleAction save, handleQuery = handleQuery }
   }
+
+handleQuery :: forall m a. MonadAff m => Query a -> H.HalogenM Screen ComponentAction Slots Output m (Maybe a)
+handleQuery = case _ of
+  Focus reply -> do
+    screen <- H.get
+    case screen of
+      Choosing _ -> H.tell (Proxy :: _ "setup") unit Setup.Focus
+      Showing _ -> do
+        heading <- H.getHTMLElementRef headingRef
+        for_ heading (H.liftEffect <<< HTMLElement.focus)
+    pure (Just reply)
 
 handleAction
   :: forall m
@@ -155,7 +170,7 @@ freeze house = Snapshot $ house <#> \pillar ->
 renderDraft :: forall w. Draft -> HH.HTML w ComponentAction
 renderDraft house = HH.main [ css "max-w-[1200px]" ]
   [ HH.div [ css "flex flex-wrap items-center gap-2" ]
-      [ HH.h1 [ css "m-0" ] [ HH.text "house" ]
+      [ renderHeading "house"
       , HH.button
           [ HP.type_ HP.ButtonButton
           , HP.disabled (not $ canFinish house)
@@ -206,7 +221,7 @@ renderSnapshot :: forall w. Snapshot -> HH.HTML w ComponentAction
 renderSnapshot = case _ of
   Snapshot pillars -> HH.main [ css "max-w-[1200px]" ]
     [ HH.div [ css "flex flex-wrap items-center gap-2" ]
-        [ HH.h1 [ css "m-0" ] [ HH.text "Finished house" ]
+        [ renderHeading "Finished house"
         , Button.render "Restart" RestartClicked
         ]
     , HH.div [ css "mt-6 grid grid-cols-1 gap-6 min-[501px]:grid-cols-2 min-[901px]:grid-cols-4" ]
@@ -219,3 +234,9 @@ renderSnapshot = case _ of
                   ]
               ]
     ]
+
+renderHeading :: forall w. String -> HH.HTML w ComponentAction
+renderHeading title = HH.h1 [ css "m-0 focus:outline-none", HP.ref headingRef, HP.tabIndex (-1) ] [ HH.text title ]
+
+headingRef :: H.RefLabel
+headingRef = H.RefLabel "house-heading"

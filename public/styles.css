@@ -54,3 +54,199 @@
     cursor: default;
   }
 }
+
+@layer components {
+  .onboarding {
+    --gutter: clamp(1rem, 5vw, 2rem);
+    --slide-duration: 360ms;
+    --muted: #535e56;
+    --accent: #25352c;
+    --focus: #53685a;
+    width: min(33rem, calc(100% - 2rem));
+    max-width: none;
+    max-height: calc(100% - 2rem);
+    max-height: calc(100dvh - 2rem);
+    padding: var(--gutter) 0 clamp(1rem, 4vw, 1.5rem);
+    overflow: auto;
+    border: 1px solid #e0e6e1;
+    border-radius: 1.5rem;
+    color: #19241d;
+    background: #fff;
+    box-shadow: 0 2px 6px rgb(37 52 42 / 4%), 0 20px 64px rgb(37 52 42 / 10%);
+  }
+
+  .onboarding::backdrop {
+    background: #fff;
+  }
+
+  .onboarding-footer {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: .5rem;
+    margin-top: clamp(1rem, 4vw, 1.5rem);
+    padding-inline: var(--gutter);
+  }
+
+  .onboarding-viewport {
+    overflow: clip;
+  }
+
+  .onboarding-viewport:focus {
+    outline: none;
+  }
+
+  .onboarding-track {
+    display: flex;
+    transform: translateX(calc(-100% * var(--step, 0)));
+  }
+
+  .onboarding-slide {
+    flex: 0 0 100%;
+    min-width: 0;
+    padding-inline: var(--gutter);
+  }
+
+  .onboarding-slide[aria-hidden="true"] {
+    visibility: hidden;
+  }
+
+  .onboarding-art {
+    width: 100%;
+    aspect-ratio: 2 / 1;
+    max-height: 32dvh;
+    margin-bottom: clamp(1rem, 5vw, 1.5rem);
+    border-radius: 1rem;
+  }
+
+  .onboarding-slide p {
+    margin: 0;
+    color: var(--muted);
+    font-size: .975rem;
+    line-height: 1.6;
+  }
+
+  .onboarding-dots {
+    display: flex;
+    gap: .5rem;
+  }
+
+  .onboarding-dot {
+    width: .5rem;
+    height: .5rem;
+    border: 1px solid #7f8c82;
+    border-radius: 50%;
+  }
+
+  .onboarding-dot-current {
+    border-color: var(--accent);
+    background: var(--accent);
+    transform: scale(1.15);
+  }
+
+  .onboarding button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.75rem;
+    min-height: 2.75rem;
+    padding: 0;
+    border: 1px solid;
+    border-radius: 99px;
+    font-weight: 600;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .onboarding button:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 3px;
+  }
+
+  .onboarding-icon {
+    font-size: 1.1rem;
+    font-weight: 400;
+    line-height: 1;
+  }
+
+  .onboarding .onboarding-back {
+    justify-self: start;
+    border-color: #dfe5e0;
+    color: var(--accent);
+    background: #fff;
+  }
+
+  .onboarding-back:hover:not([aria-disabled="true"]) {
+    background: #f1f4f1;
+  }
+
+  .onboarding-back:active:not([aria-disabled="true"]) {
+    background: #e5ece6;
+  }
+
+  .onboarding-back[aria-disabled="true"] {
+    opacity: .45;
+    cursor: default;
+  }
+
+  .onboarding .onboarding-next {
+    justify-self: end;
+    border-color: transparent;
+    color: #634639;
+    background: #f3d8c7;
+  }
+
+  .onboarding-next:hover {
+    background: #eeccba;
+  }
+
+  .onboarding-next:active {
+    background: #e7bea8;
+  }
+
+  .onboarding-notice {
+    margin: 1rem var(--gutter) 0;
+    color: #704928;
+  }
+
+  @keyframes onboarding-enter {
+    from {
+      opacity: 0;
+      transform: translateY(.625rem) scale(.985);
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .onboarding[open] {
+      animation: onboarding-enter 240ms cubic-bezier(.2, .8, .2, 1);
+    }
+
+    .onboarding-track {
+      transition: transform var(--slide-duration) cubic-bezier(.22, 1, .36, 1);
+    }
+
+    .onboarding-slide[aria-hidden="true"] {
+      transition: visibility 0s var(--slide-duration);
+    }
+
+    .onboarding-dot {
+      transition: transform 200ms ease, background-color 200ms ease, border-color 200ms ease;
+    }
+
+    .onboarding-back,
+    .onboarding-next {
+      transition: background-color 150ms ease;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .onboarding .onboarding-next {
+      border-color: ButtonText;
+    }
+
+    .onboarding-dot-current {
+      forced-color-adjust: none;
+      border-color: Highlight;
+      background: Highlight;
+    }
+  }
+}
