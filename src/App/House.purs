@@ -168,20 +168,16 @@ freeze house = Snapshot $ house <#> \pillar ->
       if text == "" then Nothing else Just (note { text = text })
 
 renderDraft :: forall w. Draft -> HH.HTML w ComponentAction
-renderDraft house = HH.main [ css "max-w-[1200px]" ]
-  [ HH.div [ css "flex flex-wrap items-center gap-2" ]
-      [ renderHeading "house"
-      , HH.button
-          [ HP.type_ HP.ButtonButton
-          , HP.disabled (not $ canFinish house)
-          , HE.onClick (const FinishClicked)
-          ]
-          [ HH.text "Finish" ]
-      , Button.render "Restart" RestartClicked
-      ]
-  , HH.div [ css "mt-6 grid grid-cols-1 gap-6 min-[501px]:grid-cols-2 min-[901px]:grid-cols-4" ]
-      $ Pillars.entries house <#> \{ id, value } -> DraftChanged <$> renderPillar id value
-  ]
+renderDraft house =
+  renderHouse
+    [ HH.button
+        [ HP.type_ HP.ButtonButton
+        , HP.disabled (not $ canFinish house)
+        , HE.onClick (const FinishClicked)
+        ]
+        [ HH.text "Finish" ]
+    ]
+    $ Pillars.entries house <#> \{ id, value } -> DraftChanged <$> renderPillar id value
 
 renderPillar :: forall w. PillarId -> Pillar -> HH.HTML w Action
 renderPillar pillarId pillar = HH.section [ css "min-w-0 wrap-anywhere" ]
@@ -219,24 +215,33 @@ renderNote pillarId pillarName index note = HH.div [ css "my-4" ]
 
 renderSnapshot :: forall w. Snapshot -> HH.HTML w ComponentAction
 renderSnapshot = case _ of
-  Snapshot pillars -> HH.main [ css "max-w-[1200px]" ]
-    [ HH.div [ css "flex flex-wrap items-center gap-2" ]
-        [ renderHeading "Finished house"
-        , Button.render "Restart" RestartClicked
+  Snapshot pillars -> renderHouse [] $
+    Pillars.entries pillars <#> \{ value: pillar } ->
+      HH.section [ css "min-w-0 wrap-anywhere" ]
+        [ HH.h2_ [ HH.text pillar.name ]
+        , HH.div_ $ pillar.notes <#> \note -> HH.div [ css "my-4" ]
+            [ HH.p [ css "whitespace-pre-wrap" ] [ HH.text note.text ]
+            , HH.small_ [ HH.text ("Weight: " <> weightLabel note.weight) ]
+            ]
         ]
-    , HH.div [ css "mt-6 grid grid-cols-1 gap-6 min-[501px]:grid-cols-2 min-[901px]:grid-cols-4" ]
-        $ Pillars.entries pillars <#> \{ value: pillar } ->
-            HH.section [ css "min-w-0 wrap-anywhere" ]
-              [ HH.h2_ [ HH.text pillar.name ]
-              , HH.div_ $ pillar.notes <#> \note -> HH.div [ css "my-4" ]
-                  [ HH.p [ css "whitespace-pre-wrap" ] [ HH.text note.text ]
-                  , HH.small_ [ HH.text ("Weight: " <> weightLabel note.weight) ]
-                  ]
-              ]
-    ]
 
-renderHeading :: forall w. String -> HH.HTML w ComponentAction
-renderHeading title = HH.h1 [ css "m-0 focus:outline-none", HP.ref headingRef, HP.tabIndex (-1) ] [ HH.text title ]
+renderHouse
+  :: forall w
+   . Array (HH.HTML w ComponentAction)
+  -> Array (HH.HTML w ComponentAction)
+  -> HH.HTML w ComponentAction
+renderHouse actions pillars = HH.main [ css "mx-auto grid max-w-[1200px] gap-6" ]
+  [ HH.div [ css "flex flex-wrap items-center gap-2" ]
+      (actions <> [ Button.render "Restart" RestartClicked ])
+  , HH.img
+      [ css "house-illustration mx-auto block h-auto w-full max-w-5xl"
+      , HP.src "./stilt-house.webp"
+      , HP.alt "Watercolor of a wooden house on four stilts above blue waves"
+      , HP.width 756
+      , HP.height 384
+      ]
+  , HH.div [ css "grid grid-cols-1 gap-6 min-[501px]:grid-cols-2 min-[901px]:grid-cols-4" ] pillars
+  ]
 
 headingRef :: H.RefLabel
 headingRef = H.RefLabel "house-heading"

@@ -9,7 +9,7 @@ const localServer = { host: "127.0.0.1", port: 4177, strictPort: true };
 
 export default defineConfig({
   root: "public",
-  publicDir: false,
+  publicDir: "static",
   base: "./",
   server: localServer,
   preview: localServer,
