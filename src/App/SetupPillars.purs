@@ -1,4 +1,4 @@
-module App.SetupPillars (Query(..), Output(..), component) where
+module App.SetupPillars (Mode(..), Query(..), Output(..), component) where
 
 import Prelude
 
@@ -22,12 +22,14 @@ import Web.Event.Event (EventType(..))
 import Web.HTML.HTMLDialogElement as Dialog
 import Web.HTML.HTMLElement as HTMLElement
 
+data Mode = FirstHouse | ReplacementHouse
+
 data Query a = Focus a
 data Output = Confirmed (Pillars String) | Cancelled
 
 type Slots = (choice :: forall query. H.Slot query Combobox.Value PillarId)
 
-type State = { names :: Pillars Combobox.Value, replacing :: Boolean }
+type State = { names :: Pillars Combobox.Value, mode :: Mode }
 
 data Action
   = Initialized
@@ -35,7 +37,7 @@ data Action
   | ReplaceClicked
   | CancelRequested
 
-component :: forall m. MonadAff m => H.Component Query Boolean Output m
+component :: forall m. MonadAff m => H.Component Query Mode Output m
 component = H.mkComponent
   { initialState
   , render
@@ -46,10 +48,10 @@ component = H.mkComponent
       }
   }
 
-initialState :: Boolean -> State
-initialState replacing =
+initialState :: Mode -> State
+initialState mode =
   { names: Pillars { first: blank, second: blank, third: blank, fourth: blank }
-  , replacing
+  , mode
   }
   where
   blank = Combobox.Editing ""
@@ -70,8 +72,10 @@ handleAction = case _ of
     for_ (element >>= Dialog.fromHTMLElement) \dialog -> H.liftEffect (Dialog.showModal dialog)
   PillarChanged target value -> do
     state <- H.modify \state -> state { names = Pillars.modify target (const value) state.names }
-    when (not state.replacing && all isCommitted state.names) $
-      for_ (validateNames state.names) (H.raise <<< Confirmed)
+    case state.mode of
+      FirstHouse -> when (all isCommitted state.names) $
+        for_ (validateNames state.names) (H.raise <<< Confirmed)
+      ReplacementHouse -> pure unit
   ReplaceClicked -> do
     { names } <- H.get
     for_ (validateNames names) (H.raise <<< Confirmed)
@@ -97,37 +101,35 @@ headingRef :: H.RefLabel
 headingRef = H.RefLabel "pillar-setup-heading"
 
 render :: forall m. MonadAff m => State -> H.ComponentHTML Action Slots m
-render state =
-  if state.replacing then
-    HH.dialog
-      [ HP.ref dialogRef
-      , css "w-[360px] max-w-[calc(100%_-_32px)] max-h-[calc(100%_-_32px)] overflow-auto border border-solid border-[#aaa] p-5"
-      , HP.attr (HH.AttrName "aria-labelledby") "setup-title"
-      , HE.handler (EventType "cancel") (const CancelRequested)
-      ]
-      fields
-  else HH.main [ css "max-w-[360px]" ] fields
+render state = case state.mode of
+  FirstHouse -> HH.main [ css "max-w-[360px]" ]
+    [ heading
+    , HH.p_ [ HH.text "Press Enter or leave the field to confirm a typed name." ]
+    , fields
+    ]
+  ReplacementHouse -> HH.dialog
+    [ HP.ref dialogRef
+    , css "w-[360px] max-w-[calc(100%_-_32px)] max-h-[calc(100%_-_32px)] overflow-auto border border-solid border-[#aaa] p-5"
+    , HP.attr (HH.AttrName "aria-labelledby") "setup-title"
+    , HE.handler (EventType "cancel") (const CancelRequested)
+    ]
+    [ heading, fields, replacementActions ]
   where
-  fields =
-    [ HH.h1 [ css "focus:outline-none", HP.id "setup-title", HP.ref headingRef ] [ HH.text "Choose four pillars" ]
-    , if state.replacing then HH.text ""
-      else HH.p_ [ HH.text "Press Enter or leave the field to confirm a typed name." ]
-    , HH.div [ css "mb-5 grid gap-3" ]
-        $ renderPillar <$> Pillars.entries state.names
-    , if state.replacing then
-        HH.div_
-          [ HH.p_ [ HH.text "The new house will replace your current pillars and notes." ]
-          , HH.div [ css "flex flex-wrap items-center gap-2" ]
-              [ HH.button
-                  [ HP.type_ HP.ButtonButton
-                  , HP.disabled (isNothing $ validateNames state.names)
-                  , HE.onClick (const ReplaceClicked)
-                  ]
-                  [ HH.text "Replace house" ]
-              , Button.render "Cancel" CancelRequested
-              ]
-          ]
-      else HH.text ""
+  heading = HH.h1 [ css "focus:outline-none", HP.id "setup-title", HP.ref headingRef ] [ HH.text "Choose four pillars" ]
+
+  fields = HH.div [ css "mb-5 grid gap-3" ] (renderPillar <$> Pillars.entries state.names)
+
+  replacementActions = HH.div_
+    [ HH.p_ [ HH.text "The new house will replace your current pillars and notes." ]
+    , HH.div [ css "flex flex-wrap items-center gap-2" ]
+        [ HH.button
+            [ HP.type_ HP.ButtonButton
+            , HP.disabled (isNothing $ validateNames state.names)
+            , HE.onClick (const ReplaceClicked)
+            ]
+            [ HH.text "Replace house" ]
+        , Button.render "Cancel" CancelRequested
+        ]
     ]
 
   renderPillar { id, value } = HH.slot (Proxy :: Proxy "choice") id Combobox.component

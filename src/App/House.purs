@@ -17,10 +17,11 @@ import App.Pillars as Pillars
 import App.SetupPillars as Setup
 import App.UI.Button as Button
 import App.UI.CSS (css)
+import App.UI.Icon as Icon
 import Data.Array as Array
 import Data.Foldable (any, for_)
 import Data.Generic.Rep (class Generic)
-import Data.Maybe (Maybe(..), fromMaybe, maybe)
+import Data.Maybe (Maybe(..), fromMaybe, isNothing, maybe)
 import Data.String.Common (toLower, trim)
 import Effect (Effect)
 import Effect.Aff.Class (class MonadAff)
@@ -28,8 +29,21 @@ import Halogen as H
 import Halogen.HTML as HH
 import Halogen.HTML.Events as HE
 import Halogen.HTML.Properties as HP
+import Halogen.HTML.Properties.ARIA as ARIA
+import Halogen.Query.Event (eventListener)
 import Type.Proxy (Proxy(..))
+import Web.DOM.Element as Element
+import Web.DOM.Node as Node
+import Web.DOM.ParentNode (QuerySelector(..))
+import Web.Event.Event (Event, preventDefault, target)
+import Web.HTML as HTML
+import Web.HTML.HTMLDocument as Document
 import Web.HTML.HTMLElement as HTMLElement
+import Web.HTML.HTMLInputElement as Input
+import Web.HTML.Window as Window
+import Web.UIEvent.KeyboardEvent as Keyboard
+import Web.UIEvent.KeyboardEvent.EventTypes (keydown)
+import Web.UIEvent.MouseEvent.EventTypes (click)
 import Yoga.JSON (class ReadForeign, class WriteForeign)
 import Yoga.JSON.Generics.EnumSumRep as Enum
 
@@ -54,121 +68,171 @@ newtype Snapshot = Snapshot (Pillars Pillar)
 data Board = DraftBoard Draft | FinishedBoard Snapshot
 
 data Action
-  = NoteChanged PillarId Int String
-  | WeightChanged PillarId Int Weight
-  | NoteAdded PillarId
-  | NoteRemoved PillarId Int
+  = Initialized
+  | PageClicked { document :: Node.Node, clicked :: Element.Element }
+  | SetupFinished Setup.Output
+  | NoteSubmitted PillarId Event
+  | NoteOpened NotePosition
+  | NoteClosed (Maybe Event)
+  | NoteChanged String
+  | WeightChanged Weight
+  | NoteRemoved
+  | FinishClicked
+  | RestartClicked
+
+type NotePosition = { pillarId :: PillarId, index :: Int }
+
+data NoteCardMode = Collapsed | Expanded
 
 type Slots = (setup :: H.Slot Setup.Query Setup.Output Unit)
 
-data Screen = Choosing (Maybe Board) | Showing Board
+data Screen = Choosing (Maybe Board) | Showing Board (Maybe NotePosition)
 
 data Query a = Focus a
 
 data Output = Saved | SaveFailed
 
-data ComponentAction
-  = SetupFinished Setup.Output
-  | DraftChanged Action
-  | FinishClicked
-  | RestartClicked
-
 component :: forall m. MonadAff m => (Board -> Effect Output) -> H.Component Query (Maybe Board) Output m
 component save = H.mkComponent
-  { initialState: maybe (Choosing Nothing) Showing
+  { initialState: maybe (Choosing Nothing) (\board -> Showing (discardBlankNotes board) Nothing)
   , render
-  , eval: H.mkEval H.defaultEval { handleAction = handleAction save, handleQuery = handleQuery }
+  , eval: H.mkEval H.defaultEval
+      { initialize = Just Initialized
+      , handleAction = handleAction save
+      , handleQuery = handleQuery
+      }
   }
+  where
+  discardBlankNotes :: Board -> Board
+  discardBlankNotes = case _ of
+    DraftBoard draft -> DraftBoard $ draft <#> \pillar ->
+      pillar { notes = Array.filter hasText pillar.notes }
+    FinishedBoard snapshot -> FinishedBoard snapshot
 
-handleQuery :: forall m a. MonadAff m => Query a -> H.HalogenM Screen ComponentAction Slots Output m (Maybe a)
+handleQuery :: forall m a. MonadAff m => Query a -> H.HalogenM Screen Action Slots Output m (Maybe a)
 handleQuery = case _ of
   Focus reply -> do
     screen <- H.get
     case screen of
       Choosing _ -> H.tell (Proxy :: _ "setup") unit Setup.Focus
-      Showing _ -> do
-        heading <- H.getHTMLElementRef headingRef
-        for_ heading (H.liftEffect <<< HTMLElement.focus)
+      Showing _ _ -> pure unit
     pure (Just reply)
 
 handleAction
   :: forall m
    . MonadAff m
   => (Board -> Effect Output)
-  -> ComponentAction
-  -> H.HalogenM Screen ComponentAction Slots Output m Unit
+  -> Action
+  -> H.HalogenM Screen Action Slots Output m Unit
 handleAction save action = do
   screen <- H.get
   case action, screen of
-    SetupFinished (Setup.Confirmed names), Choosing _ -> saveBoard (DraftBoard (newDraft names))
-    SetupFinished Setup.Cancelled, Choosing previous -> for_ previous (H.put <<< Showing)
-    RestartClicked, Showing board -> H.put (Choosing (Just board))
-    DraftChanged change, Showing (DraftBoard draft) -> saveBoard (DraftBoard (update change draft))
-    FinishClicked, Showing (DraftBoard draft) ->
-      when (canFinish draft) (saveBoard (FinishedBoard (freeze draft)))
+    Initialized, _ -> do
+      document <- H.liftEffect (HTML.window >>= Window.document)
+      void $ H.subscribe $ eventListener click (Document.toEventTarget document) \event -> do
+        clicked <- target event >>= Element.fromEventTarget
+        pure (PageClicked { document: Document.toNode document, clicked })
+    PageClicked { document, clicked }, Showing board (Just _) -> do
+      -- Opening a draft note replaces the clicked card before this event reaches the document.
+      attached <- H.liftEffect (Node.contains document $ Element.toNode clicked)
+      when attached do
+        note <- H.liftEffect (Element.closest (QuerySelector ".house-note, .house-note-editor") clicked)
+        when (isNothing note) (H.put $ Showing board Nothing)
+    SetupFinished (Setup.Confirmed names), Choosing _ -> do
+      for_ (Pillars.entries names) \{ id } -> do
+        field <- getNoteInput id
+        for_ field (H.liftEffect <<< Input.setValue "")
+      saveBoard (DraftBoard $ newDraft names) Nothing
+    SetupFinished Setup.Cancelled, Choosing previous ->
+      for_ previous \board -> H.put (Showing board Nothing)
+    RestartClicked, Showing board _ ->
+      H.put (Choosing $ Just board)
+    NoteSubmitted pillarId event, Showing (DraftBoard draft) openNote -> do
+      H.liftEffect (preventDefault event)
+      field <- getNoteInput pillarId
+      for_ field \input -> do
+        text <- H.liftEffect (trim <$> Input.value input)
+        let canSubmit { id, value } = id == pillarId && canAddNote value
+        when (text /= "" && any canSubmit (Pillars.entries draft)) do
+          let addNote pillar = pillar { notes = Array.snoc pillar.notes { text, weight: Normal } }
+          saveBoard (DraftBoard $ Pillars.modify pillarId addNote draft) openNote
+          H.liftEffect (Input.setValue "" input)
+        focusRef (noteEntryRef pillarId)
+    NoteOpened position, Showing board _ -> do
+      H.put (Showing board $ Just position)
+      case board of
+        DraftBoard _ -> focusRef (noteEditorRef position)
+        FinishedBoard _ -> pure unit
+    NoteClosed event, Showing board (Just position) -> do
+      for_ event (H.liftEffect <<< preventDefault)
+      H.put (Showing board Nothing)
+      focusRef (noteCardRef position)
+    NoteChanged text, Showing (DraftBoard draft) (Just position) ->
+      saveBoard (DraftBoard (changeNote position (_ { text = text }) draft)) (Just position)
+    WeightChanged weight, Showing (DraftBoard draft) (Just position) ->
+      saveBoard (DraftBoard (changeNote position (_ { weight = weight }) draft)) (Just position)
+    NoteRemoved, Showing (DraftBoard draft) (Just { pillarId, index }) -> do
+      let removeNote pillar = pillar { notes = fromMaybe pillar.notes (Array.deleteAt index pillar.notes) }
+      saveBoard (DraftBoard $ Pillars.modify pillarId removeNote draft) Nothing
+      focusRef (noteEntryRef pillarId)
+    FinishClicked, Showing (DraftBoard draft) _ ->
+      when (canFinish draft) (saveBoard (FinishedBoard $ freeze draft) Nothing)
     _, _ -> pure unit
   where
-  saveBoard board = do
+  newDraft names = names <#> \name ->
+    { name, notes: [] }
+
+  saveBoard board openNote = do
     result <- H.liftEffect (save board)
-    H.put (Showing board)
+    H.put (Showing board openNote)
     H.raise result
 
-render :: forall m. MonadAff m => Screen -> H.ComponentHTML ComponentAction Slots m
+  getNoteInput pillarId = do
+    element <- H.getHTMLElementRef (noteEntryRef pillarId)
+    pure (element >>= Input.fromHTMLElement)
+
+  focusRef ref = do
+    element <- H.getHTMLElementRef ref
+    for_ element (H.liftEffect <<< HTMLElement.focus)
+
+  changeNote :: NotePosition -> (Note -> Note) -> Draft -> Draft
+  changeNote { pillarId, index } transform = Pillars.modify pillarId \pillar -> pillar
+    { notes = fromMaybe pillar.notes (Array.modifyAt index transform pillar.notes) }
+
+render :: forall m. MonadAff m => Screen -> H.ComponentHTML Action Slots m
 render = case _ of
-  Choosing Nothing -> setup false
-  Choosing (Just previous) -> HH.div_ [ renderBoard previous, setup true ]
-  Showing board -> renderBoard board
+  Choosing Nothing -> setup Setup.FirstHouse
+  -- Keep the board mounted while the restart dialog is open so Cancel preserves quick-add text.
+  Choosing (Just previous) -> HH.div_ [ renderBoard Nothing previous, setup Setup.ReplacementHouse ]
+  Showing board openNote -> HH.div_ [ renderBoard openNote board ]
   where
-  setup replacing = HH.slot (Proxy :: Proxy "setup") unit Setup.component replacing SetupFinished
-  renderBoard = case _ of
-    DraftBoard draft -> renderDraft draft
-    FinishedBoard snapshot -> renderSnapshot snapshot
+  setup mode = HH.slot (Proxy :: Proxy "setup") unit Setup.component mode SetupFinished
+  renderBoard openNote = case _ of
+    DraftBoard draft -> renderDraft openNote draft
+    FinishedBoard snapshot -> renderSnapshot openNote snapshot
 
-weightOptions :: Array Weight
-weightOptions = [ Normal, Heavy ]
-
-weightLabel :: Weight -> String
-weightLabel = case _ of
-  Normal -> "Normal"
-  Heavy -> "Heavy"
-
-newDraft :: Pillars String -> Draft
-newDraft names = names <#> \name ->
-  { name, notes: [ blankNote ] }
-
-blankNote :: Note
-blankNote = { text: "", weight: Normal }
-
-update :: Action -> Draft -> Draft
-update = case _ of
-  NoteChanged pillarId index text -> changeNote pillarId index $ \note -> note { text = text }
-  WeightChanged pillarId index weight -> changeNote pillarId index $ \note -> note { weight = weight }
-  NoteAdded pillarId -> Pillars.modify pillarId \pillar -> pillar
-    { notes = Array.snoc pillar.notes blankNote }
-  NoteRemoved pillarId index -> Pillars.modify pillarId \pillar -> pillar
-    { notes = fromMaybe pillar.notes (Array.deleteAt index pillar.notes) }
-
-changeNote :: PillarId -> Int -> (Note -> Note) -> Draft -> Draft
-changeNote pillarId index transform = Pillars.modify pillarId \pillar -> pillar
-  { notes = fromMaybe pillar.notes (Array.modifyAt index transform pillar.notes) }
+canAddNote :: Pillar -> Boolean
+canAddNote pillar = Array.length pillar.notes < noteLimit
+  where
+  noteLimit :: Int
+  noteLimit = 10
 
 canFinish :: Draft -> Boolean
 canFinish = any (Array.any hasText <<< _.notes)
-  where
-  hasText note = trim note.text /= ""
+
+hasText :: Note -> Boolean
+hasText note = trim note.text /= ""
 
 freeze :: Draft -> Snapshot
 freeze house = Snapshot $ house <#> \pillar ->
   pillar { notes = Array.mapMaybe saveNote pillar.notes }
   where
-  saveNote note =
-    let
-      text = trim note.text
-    in
-      if text == "" then Nothing else Just (note { text = text })
+  saveNote note = do
+    let text = trim note.text
+    if text == "" then Nothing else Just (note { text = text })
 
-renderDraft :: forall w. Draft -> HH.HTML w ComponentAction
-renderDraft house =
+renderDraft :: forall w. Maybe NotePosition -> Draft -> HH.HTML w Action
+renderDraft openNote house =
   renderHouse
     [ HH.button
         [ HP.type_ HP.ButtonButton
@@ -177,59 +241,13 @@ renderDraft house =
         ]
         [ HH.text "Finish" ]
     ]
-    $ Pillars.entries house <#> \{ id, value } -> DraftChanged <$> renderPillar id value
-
-renderPillar :: forall w. PillarId -> Pillar -> HH.HTML w Action
-renderPillar pillarId pillar = HH.section [ css "min-w-0 wrap-anywhere" ]
-  [ HH.h2_ [ HH.text pillar.name ]
-  , HH.div_ $ Array.mapWithIndex (renderNote pillarId pillar.name) pillar.notes
-  , Button.render "Add note" (NoteAdded pillarId)
-  ]
-
-renderNote :: forall w. PillarId -> String -> Int -> Note -> HH.HTML w Action
-renderNote pillarId pillarName index note = HH.div [ css "my-4" ]
-  [ HH.textarea
-      [ HP.value note.text
-      , HP.rows 3
-      , HP.placeholder "Note"
-      , HP.attr (HH.AttrName "aria-label") (pillarName <> " note")
-      , HE.onValueInput (NoteChanged pillarId index)
-      ]
-  , HH.div [ css "mt-2 flex flex-wrap items-end gap-2" ]
-      [ HH.div [ css "grid min-w-[110px] flex-1 gap-1" ]
-          [ HH.label [ HP.for weightId ] [ HH.text "Weight" ]
-          , HH.select
-              [ HP.id weightId
-              , HE.onValueChange (WeightChanged pillarId index <<< selectedWeight)
-              ]
-              $ weightOptions <#> \weight -> HH.option
-                  [ HP.value (weightLabel weight), HP.selected (note.weight == weight) ]
-                  [ HH.text (weightLabel weight) ]
-          ]
-      , Button.render "Remove" (NoteRemoved pillarId index)
-      ]
-  ]
-  where
-  weightId = "weight-" <> show (Pillars.number pillarId) <> "-" <> show index
-  selectedWeight value = fromMaybe note.weight (Array.find (\weight -> weightLabel weight == value) weightOptions)
-
-renderSnapshot :: forall w. Snapshot -> HH.HTML w ComponentAction
-renderSnapshot = case _ of
-  Snapshot pillars -> renderHouse [] $
-    Pillars.entries pillars <#> \{ value: pillar } ->
-      HH.section [ css "min-w-0 wrap-anywhere" ]
-        [ HH.h2_ [ HH.text pillar.name ]
-        , HH.div_ $ pillar.notes <#> \note -> HH.div [ css "my-4" ]
-            [ HH.p [ css "whitespace-pre-wrap" ] [ HH.text note.text ]
-            , HH.small_ [ HH.text ("Weight: " <> weightLabel note.weight) ]
-            ]
-        ]
+    $ Pillars.entries house <#> \{ id, value } -> renderPillar openNote id value
 
 renderHouse
   :: forall w
-   . Array (HH.HTML w ComponentAction)
-  -> Array (HH.HTML w ComponentAction)
-  -> HH.HTML w ComponentAction
+   . Array (HH.HTML w Action)
+  -> Array (HH.HTML w Action)
+  -> HH.HTML w Action
 renderHouse actions pillars = HH.main [ css "mx-auto grid max-w-[1200px] gap-6" ]
   [ HH.div [ css "flex flex-wrap items-center gap-2" ]
       (actions <> [ Button.render "Restart" RestartClicked ])
@@ -243,5 +261,150 @@ renderHouse actions pillars = HH.main [ css "mx-auto grid max-w-[1200px] gap-6" 
   , HH.div [ css "grid grid-cols-1 gap-6 min-[501px]:grid-cols-2 min-[901px]:grid-cols-4" ] pillars
   ]
 
-headingRef :: H.RefLabel
-headingRef = H.RefLabel "house-heading"
+renderPillar :: forall w. Maybe NotePosition -> PillarId -> Pillar -> HH.HTML w Action
+renderPillar openNote pillarId pillar = HH.section [ css "min-w-0 wrap-anywhere" ]
+  [ HH.h2 [ css "mb-2 text-center" ] [ HH.text pillar.name ]
+  , HH.div [ css "mb-2 grid gap-2 empty:hidden" ] $
+      Array.mapWithIndex renderDraftNote pillar.notes
+  , renderEntry
+  ]
+  where
+  renderEntry
+    | canAddNote pillar = HH.form
+        [ css (noteBorder <> " house-note-entry flex bg-board-subtle")
+        , HE.onSubmit (NoteSubmitted pillarId)
+        ]
+        [ HH.input
+            [ css "border-0 bg-transparent text-inherit placeholder:text-board-muted"
+            , HP.type_ HP.InputText
+            , HP.ref (noteEntryRef pillarId)
+            , HP.placeholder "Write a note…"
+            , ARIA.label ("New note for " <> pillar.name)
+            ]
+        , HH.button
+            [ css "min-w-9 rounded-md border-0 bg-transparent text-[18px] text-inherit"
+            , HP.type_ HP.ButtonSubmit
+            , ARIA.label ("Add note to " <> pillar.name)
+            ]
+            [ HH.text "+" ]
+        ]
+    | otherwise = HH.p
+        [ css "m-0 flex min-h-10 items-center rounded-lg text-board-muted focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-board-focus"
+        , HP.ref (noteEntryRef pillarId)
+        , HP.tabIndex (-1)
+        , ARIA.role "status"
+        ]
+        [ HH.text ("Hint: Focus on bite-sized chunks for now. Come back and reassess. Or something like that") ]
+
+  renderDraftNote index note = do
+    let position = { pillarId, index }
+    if openNote == Just position then renderNoteEditor position pillar.name note
+    else renderNoteCard Collapsed position note
+
+renderNoteCard :: forall w. NoteCardMode -> NotePosition -> Note -> HH.HTML w Action
+renderNoteCard mode position note = case mode of
+  Collapsed -> card "h-10 items-center py-0" "truncate"
+    [ ARIA.expanded "false", HE.onClick (const (NoteOpened position)) ]
+  Expanded -> card "h-auto min-h-10 items-start py-2" "overflow-hidden whitespace-pre-wrap wrap-anywhere"
+    [ ARIA.expanded "true"
+    , HE.onClick (const (NoteClosed Nothing))
+    , HE.handler' keydown (closeOnKey "Escape")
+    ]
+  where
+  card cardLayout previewLayout interactions = HH.button
+    ( [ css (noteBorder <> " house-note flex w-full min-w-0 gap-2 bg-board-surface px-2.5 text-start text-inherit hover:border-board-border-hover " <> cardLayout)
+      , HP.type_ HP.ButtonButton
+      , HP.ref (noteCardRef position)
+      ] <> interactions
+    )
+    [ HH.span [ css ("min-w-0 flex-1 " <> previewLayout) ]
+        [ HH.text (if hasText note then note.text else "Empty note") ]
+    , if note.weight == Heavy then HH.span [ css "flex flex-none text-board-control" ]
+        [ Icon.render Icon.Weight, HH.span [ css "sr-only" ] [ HH.text "Heavy" ] ]
+      else HH.text ""
+    ]
+
+renderNoteEditor :: forall w. NotePosition -> String -> Note -> HH.HTML w Action
+renderNoteEditor position pillarName note = HH.div
+  [ css (noteBorder <> " house-note-editor bg-board-surface px-1.5 py-[5px]")
+  , HE.handler' keydown (closeOnKey "Escape")
+  ]
+  [ HH.textarea
+      [ css "field-sizing-content min-h-[1.5em] max-h-48 border-0 bg-transparent px-1 py-0.75 wrap-anywhere text-inherit outline-none"
+      , HP.ref (noteEditorRef position)
+      , HP.value note.text
+      , HP.rows 1
+      , HP.placeholder "Note"
+      , HP.attr (HH.AttrName "enterkeyhint") "done"
+      , ARIA.label ("Note in " <> pillarName)
+      , HE.onValueInput NoteChanged
+      , HE.handler' keydown (closeOnKey "Enter")
+      ]
+  , HH.div [ css "mt-1 flex flex-wrap items-center gap-1" ]
+      [ HH.label
+          [ css (noteControl <> " relative border-board-border p-0 hover:bg-board-subtle has-checked:border-board-selected-border has-checked:bg-board-selected-surface has-checked:text-board-selected")
+          , HP.title "Heavy"
+          ]
+          [ HH.input
+              [ css "sr-only"
+              , HP.type_ HP.InputCheckbox
+              , HP.checked (note.weight == Heavy)
+              , ARIA.label "Heavy"
+              , HE.onChecked (\checked -> WeightChanged (if checked then Heavy else Normal))
+              ]
+          , Icon.render Icon.Weight
+          , if note.weight == Heavy then
+              HH.span [ css "absolute top-0.5 right-0.5 text-[10px] leading-none", ARIA.hidden "true" ] [ HH.text "✓" ]
+            else HH.text ""
+          ]
+      , HH.button
+          [ css (noteControl <> " border-transparent p-0 hover:bg-board-danger-surface hover:text-board-danger")
+          , HP.type_ HP.ButtonButton
+          , HP.title "Remove note"
+          , ARIA.label "Remove note"
+          , HE.onClick (const NoteRemoved)
+          ]
+          [ Icon.render Icon.Trash ]
+      , HH.button
+          [ css (noteControl <> " ml-auto border-transparent px-2 py-0 hover:bg-board-subtle")
+          , HP.type_ HP.ButtonButton
+          , HE.onClick (const (NoteClosed Nothing))
+          ]
+          [ HH.text "Done" ]
+      ]
+  ]
+
+renderSnapshot :: forall w. Maybe NotePosition -> Snapshot -> HH.HTML w Action
+renderSnapshot openNote = case _ of
+  Snapshot pillars -> renderHouse [] $
+    Pillars.entries pillars <#> \{ id, value: pillar } ->
+      HH.section [ css "min-w-0 wrap-anywhere" ]
+        [ HH.h2 [ css "mb-2 text-center" ] [ HH.text pillar.name ]
+        , HH.div [ css "grid gap-2" ] $ Array.mapWithIndex (renderSavedNote id) pillar.notes
+        ]
+  where
+  renderSavedNote pillarId index note = do
+    let position = { pillarId, index }
+    let mode = if openNote == Just position then Expanded else Collapsed
+    renderNoteCard mode position note
+
+noteBorder :: String
+noteBorder = "rounded-lg border border-solid border-board-border"
+
+noteControl :: String
+noteControl = "house-note-control inline-grid h-8 min-w-8 cursor-pointer place-items-center rounded-md border border-solid bg-transparent text-board-control"
+
+closeOnKey :: String -> Event -> Maybe Action
+closeOnKey shortcut event = do
+  key <- Keyboard.fromEvent event
+  if Keyboard.key key == shortcut && not (Keyboard.isComposing key) then Just (NoteClosed (Just event))
+  else Nothing
+
+noteEntryRef :: PillarId -> H.RefLabel
+noteEntryRef pillarId = H.RefLabel ("note-entry-" <> show (Pillars.number pillarId))
+
+noteCardRef :: NotePosition -> H.RefLabel
+noteCardRef { pillarId, index } = H.RefLabel ("note-" <> show (Pillars.number pillarId) <> "-" <> show index)
+
+noteEditorRef :: NotePosition -> H.RefLabel
+noteEditorRef { pillarId, index } = H.RefLabel ("note-editor-" <> show (Pillars.number pillarId) <> "-" <> show index)

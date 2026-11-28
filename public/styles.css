@@ -6,6 +6,22 @@
 @source "../src";
 @source "./index.html";
 
+@theme {
+  --color-board-background: #dcd7d0;
+  --color-board-surface: #fffdf9;
+  --color-board-subtle: #ede9e2;
+  --color-board-border: #aaa296;
+  --color-board-border-hover: #746b5e;
+  --color-board-muted: #625a50;
+  --color-board-control: #554e44;
+  --color-board-focus: #315d96;
+  --color-board-selected: #304a34;
+  --color-board-selected-border: #718673;
+  --color-board-selected-surface: #e5ede4;
+  --color-board-danger: #842f20;
+  --color-board-danger-surface: #f7e9e5;
+}
+
 /* Keep native browser controls instead of applying Tailwind's reset. */
 @layer base {
   * {
@@ -56,8 +72,17 @@
 }
 
 @layer components {
+
+  .lucide-trash {
+    mask-image: url("lucide-static/icons/trash.svg");
+  }
+
+  .lucide-weight {
+    mask-image: url("lucide-static/icons/weight.svg");
+  }
+
   body:has(.house-illustration) {
-    background: #dcd7d0;
+    background: var(--color-board-background);
   }
 
   .house-illustration {
@@ -65,6 +90,20 @@
       linear-gradient(90deg, transparent, black 5%, black 95%, transparent),
       linear-gradient(transparent, black 4%, black 96%, transparent);
     mask-composite: intersect;
+  }
+
+  .house-note:focus-visible,
+  .house-note-editor:has(> textarea:focus-visible),
+  .house-note-entry:has(> input:focus-visible),
+  .house-note-entry button:focus-visible,
+  .house-note-control:focus-visible,
+  .house-note-control:has(> input:focus-visible) {
+    outline: 2px solid var(--color-board-focus);
+    outline-offset: -2px;
+  }
+
+  .house-note-entry:has(> input:focus-visible) > input {
+    outline: none;
   }
 
   .onboarding {
