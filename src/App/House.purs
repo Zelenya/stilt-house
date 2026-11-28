@@ -3,7 +3,7 @@ module App.House
   , Note
   , Pillar
   , Draft
-  , Snapshot(..)
+  , Finished(..)
   , Board(..)
   , Query(..)
   , Output(..)
@@ -63,9 +63,9 @@ type Note = { text :: String, weight :: Weight }
 type Pillar = { name :: String, notes :: Array Note }
 type Draft = Pillars Pillar
 
-newtype Snapshot = Snapshot (Pillars Pillar)
+newtype Finished = Finished (Pillars Pillar)
 
-data Board = DraftBoard Draft | FinishedBoard Snapshot
+data Board = DraftBoard Draft | FinishedBoard Finished
 
 data Action
   = Initialized
@@ -75,7 +75,7 @@ data Action
   | NoteOpened NotePosition
   | NoteClosed (Maybe Event)
   | NoteChanged String
-  | WeightChanged Weight
+  | WeightChanged NotePosition Weight
   | NoteRemoved
   | FinishClicked
   | RestartClicked
@@ -107,7 +107,7 @@ component save = H.mkComponent
   discardBlankNotes = case _ of
     DraftBoard draft -> DraftBoard $ draft <#> \pillar ->
       pillar { notes = Array.filter hasText pillar.notes }
-    FinishedBoard snapshot -> FinishedBoard snapshot
+    FinishedBoard finished -> FinishedBoard finished
 
 handleQuery :: forall m a. MonadAff m => Query a -> H.HalogenM Screen Action Slots Output m (Maybe a)
 handleQuery = case _ of
@@ -169,14 +169,14 @@ handleAction save action = do
       focusRef (noteCardRef position)
     NoteChanged text, Showing (DraftBoard draft) (Just position) ->
       saveBoard (DraftBoard (changeNote position (_ { text = text }) draft)) (Just position)
-    WeightChanged weight, Showing (DraftBoard draft) (Just position) ->
-      saveBoard (DraftBoard (changeNote position (_ { weight = weight }) draft)) (Just position)
+    WeightChanged position weight, Showing (DraftBoard draft) openNote ->
+      saveBoard (DraftBoard (changeNote position (_ { weight = weight }) draft)) openNote
     NoteRemoved, Showing (DraftBoard draft) (Just { pillarId, index }) -> do
       let removeNote pillar = pillar { notes = fromMaybe pillar.notes (Array.deleteAt index pillar.notes) }
       saveBoard (DraftBoard $ Pillars.modify pillarId removeNote draft) Nothing
       focusRef (noteEntryRef pillarId)
     FinishClicked, Showing (DraftBoard draft) _ ->
-      when (canFinish draft) (saveBoard (FinishedBoard $ freeze draft) Nothing)
+      when (canFinish draft) (saveBoard (FinishedBoard $ finishDraft draft) Nothing)
     _, _ -> pure unit
   where
   newDraft names = names <#> \name ->
@@ -209,7 +209,7 @@ render = case _ of
   setup mode = HH.slot (Proxy :: Proxy "setup") unit Setup.component mode SetupFinished
   renderBoard openNote = case _ of
     DraftBoard draft -> renderDraft openNote draft
-    FinishedBoard snapshot -> renderSnapshot openNote snapshot
+    FinishedBoard finished -> renderFinishedBoard openNote finished
 
 canAddNote :: Pillar -> Boolean
 canAddNote pillar = Array.length pillar.notes < noteLimit
@@ -223,8 +223,8 @@ canFinish = any (Array.any hasText <<< _.notes)
 hasText :: Note -> Boolean
 hasText note = trim note.text /= ""
 
-freeze :: Draft -> Snapshot
-freeze house = Snapshot $ house <#> \pillar ->
+finishDraft :: Draft -> Finished
+finishDraft draft = Finished $ draft <#> \pillar ->
   pillar { notes = Array.mapMaybe saveNote pillar.notes }
   where
   saveNote note = do
@@ -298,37 +298,46 @@ renderPillar openNote pillarId pillar = HH.section [ css "min-w-0 wrap-anywhere"
 
   renderDraftNote index note = do
     let position = { pillarId, index }
-    if openNote == Just position then renderNoteEditor position pillar.name note
-    else renderNoteCard Collapsed position note
+    let editing = openNote == Just position
+    let layout = if editing then "house-note-editor items-start py-[5px]" else "h-10 items-center hover:border-board-border-hover"
+    let escapeHandler = if editing then [ HE.handler' keydown (closeOnKey "Escape") ] else []
+    HH.div
+      ([ css (noteBorder <> " flex min-w-0 gap-1 bg-board-surface px-1.5 " <> layout) ] <> escapeHandler)
+      [ renderWeightToggle position pillar.name note.weight
+      , if editing then renderNoteEditor position pillar.name note else renderDraftPreview position note
+      ]
 
-renderNoteCard :: forall w. NoteCardMode -> NotePosition -> Note -> HH.HTML w Action
-renderNoteCard mode position note = case mode of
-  Collapsed -> card "h-10 items-center py-0" "truncate"
-    [ ARIA.expanded "false", HE.onClick (const (NoteOpened position)) ]
-  Expanded -> card "h-auto min-h-10 items-start py-2" "overflow-hidden whitespace-pre-wrap wrap-anywhere"
-    [ ARIA.expanded "true"
-    , HE.onClick (const (NoteClosed Nothing))
-    , HE.handler' keydown (closeOnKey "Escape")
+  renderDraftPreview :: forall w. NotePosition -> Note -> HH.HTML w Action
+  renderDraftPreview position note = HH.button
+    [ css "house-note flex h-full min-w-0 flex-1 items-center rounded-md border-0 bg-transparent py-0 pr-0 pl-1 text-start text-inherit"
+    , HP.type_ HP.ButtonButton
+    , HP.ref (noteCardRef position)
+    , ARIA.expanded "false"
+    , HE.onClick (const (NoteOpened position))
     ]
-  where
-  card cardLayout previewLayout interactions = HH.button
-    ( [ css (noteBorder <> " house-note flex w-full min-w-0 gap-2 bg-board-surface px-2.5 text-start text-inherit hover:border-board-border-hover " <> cardLayout)
-      , HP.type_ HP.ButtonButton
-      , HP.ref (noteCardRef position)
-      ] <> interactions
-    )
-    [ HH.span [ css ("min-w-0 flex-1 " <> previewLayout) ]
-        [ HH.text (if hasText note then note.text else "Empty note") ]
-    , if note.weight == Heavy then HH.span [ css "flex flex-none text-board-control" ]
-        [ Icon.render Icon.Weight, HH.span [ css "sr-only" ] [ HH.text "Heavy" ] ]
-      else HH.text ""
+    [ renderNoteText "truncate" note ]
+
+  renderWeightToggle :: forall w. NotePosition -> String -> Weight -> HH.HTML w Action
+  renderWeightToggle position pillarName weight = HH.label
+    [ css "house-note-control relative grid size-6 shrink-0 cursor-pointer place-items-center rounded-md border border-solid border-board-border bg-transparent text-board-control hover:border-board-border-hover hover:bg-board-subtle has-checked:border-board-selected-border has-checked:bg-board-selected-surface has-checked:text-board-selected"
+    , HP.title "Heavy"
     ]
+    [ HH.input
+        [ css "sr-only"
+        , HP.type_ HP.InputCheckbox
+        , HP.checked (weight == Heavy)
+        , ARIA.label ("Heavy, note " <> show (position.index + 1) <> " in " <> pillarName)
+        , HE.onChecked (\checked -> WeightChanged position (if checked then Heavy else Normal))
+        ]
+    , if weight == Heavy then Icon.render Icon.Weight else HH.text ""
+    ]
+
+renderNoteText :: forall w action. String -> Note -> HH.HTML w action
+renderNoteText layout note = HH.span [ css ("min-w-0 flex-1 " <> layout) ]
+  [ HH.text (if hasText note then note.text else "Empty note") ]
 
 renderNoteEditor :: forall w. NotePosition -> String -> Note -> HH.HTML w Action
-renderNoteEditor position pillarName note = HH.div
-  [ css (noteBorder <> " house-note-editor bg-board-surface px-1.5 py-[5px]")
-  , HE.handler' keydown (closeOnKey "Escape")
-  ]
+renderNoteEditor position pillarName note = HH.div [ css "min-w-0 flex-1" ]
   [ HH.textarea
       [ css "field-sizing-content min-h-[1.5em] max-h-48 border-0 bg-transparent px-1 py-0.75 wrap-anywhere text-inherit outline-none"
       , HP.ref (noteEditorRef position)
@@ -341,23 +350,7 @@ renderNoteEditor position pillarName note = HH.div
       , HE.handler' keydown (closeOnKey "Enter")
       ]
   , HH.div [ css "mt-1 flex flex-wrap items-center gap-1" ]
-      [ HH.label
-          [ css (noteControl <> " relative border-board-border p-0 hover:bg-board-subtle has-checked:border-board-selected-border has-checked:bg-board-selected-surface has-checked:text-board-selected")
-          , HP.title "Heavy"
-          ]
-          [ HH.input
-              [ css "sr-only"
-              , HP.type_ HP.InputCheckbox
-              , HP.checked (note.weight == Heavy)
-              , ARIA.label "Heavy"
-              , HE.onChecked (\checked -> WeightChanged (if checked then Heavy else Normal))
-              ]
-          , Icon.render Icon.Weight
-          , if note.weight == Heavy then
-              HH.span [ css "absolute top-0.5 right-0.5 text-[10px] leading-none", ARIA.hidden "true" ] [ HH.text "✓" ]
-            else HH.text ""
-          ]
-      , HH.button
+      [ HH.button
           [ css (noteControl <> " border-transparent p-0 hover:bg-board-danger-surface hover:text-board-danger")
           , HP.type_ HP.ButtonButton
           , HP.title "Remove note"
@@ -374,19 +367,42 @@ renderNoteEditor position pillarName note = HH.div
       ]
   ]
 
-renderSnapshot :: forall w. Maybe NotePosition -> Snapshot -> HH.HTML w Action
-renderSnapshot openNote = case _ of
-  Snapshot pillars -> renderHouse [] $
+renderFinishedBoard :: forall w. Maybe NotePosition -> Finished -> HH.HTML w Action
+renderFinishedBoard openNote = case _ of
+  Finished pillars -> renderHouse [] $
     Pillars.entries pillars <#> \{ id, value: pillar } ->
       HH.section [ css "min-w-0 wrap-anywhere" ]
         [ HH.h2 [ css "mb-2 text-center" ] [ HH.text pillar.name ]
-        , HH.div [ css "grid gap-2" ] $ Array.mapWithIndex (renderSavedNote id) pillar.notes
+        , HH.div [ css "grid gap-2" ] $ Array.mapWithIndex (renderNote id) pillar.notes
         ]
   where
-  renderSavedNote pillarId index note = do
+  renderNote pillarId index note = do
     let position = { pillarId, index }
     let mode = if openNote == Just position then Expanded else Collapsed
-    renderNoteCard mode position note
+    renderFinishedNote mode position note
+
+  renderFinishedNote :: forall w. NoteCardMode -> NotePosition -> Note -> HH.HTML w Action
+  renderFinishedNote mode position note = case mode of
+    Collapsed -> card "h-10 items-center py-0" "truncate"
+      [ ARIA.expanded "false", HE.onClick (const (NoteOpened position)) ]
+    Expanded -> card "h-auto min-h-10 items-start py-2" "overflow-hidden whitespace-pre-wrap wrap-anywhere"
+      [ ARIA.expanded "true"
+      , HE.onClick (const (NoteClosed Nothing))
+      , HE.handler' keydown (closeOnKey "Escape")
+      ]
+    where
+    card cardLayout previewLayout interactions = HH.button
+      ( [ css (noteBorder <> " house-note flex w-full min-w-0 gap-2 bg-board-surface px-2.5 text-start text-inherit hover:border-board-border-hover " <> cardLayout)
+        , HP.type_ HP.ButtonButton
+        , HP.ref (noteCardRef position)
+        ] <> interactions
+      )
+      [ if note.weight == Heavy then
+          HH.span [ css "flex h-[1lh] flex-none items-center text-board-control" ]
+            [ Icon.render Icon.Weight, HH.span [ css "sr-only" ] [ HH.text "Heavy" ] ]
+        else HH.text ""
+      , renderNoteText previewLayout note
+      ]
 
 noteBorder :: String
 noteBorder = "rounded-lg border border-solid border-board-border"

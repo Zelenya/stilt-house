@@ -93,7 +93,7 @@
   }
 
   .house-note:focus-visible,
-  .house-note-editor:has(> textarea:focus-visible),
+  .house-note-editor:has(textarea:focus-visible),
   .house-note-entry:has(> input:focus-visible),
   .house-note-entry button:focus-visible,
   .house-note-control:focus-visible,

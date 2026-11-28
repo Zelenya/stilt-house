@@ -85,12 +85,12 @@ fromDocument { phase, pillars }
   | any (\pillar -> trim pillar.name == "") pillars = Left Unrecognized
   | otherwise = Right case phase of
       Draft -> House.DraftBoard pillars
-      Finished -> House.FinishedBoard (House.Snapshot pillars)
+      Finished -> House.FinishedBoard (House.Finished pillars)
 
 toDocument :: House.Board -> HouseDocument
 toDocument = case _ of
   House.DraftBoard draft -> { phase: Draft, pillars: draft }
-  House.FinishedBoard (House.Snapshot pillars) -> { phase: Finished, pillars }
+  House.FinishedBoard (House.Finished pillars) -> { phase: Finished, pillars }
 
 data OnboardingStatus = Pending | Complete
   derive (Generic)

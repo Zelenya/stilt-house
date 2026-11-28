@@ -23,7 +23,7 @@ import Web.UIEvent.KeyboardEvent as Keyboard
 import Web.UIEvent.KeyboardEvent.EventTypes (keydown)
 import Web.UIEvent.MouseEvent.EventTypes (click)
 
-data Step = Welcome | Pillars | Notes | Snapshot
+data Step = Welcome | Pillars | Notes | Finishing
   derive (Eq, Ord, Generic)
 
 instance Bounded Step where
@@ -167,7 +167,7 @@ stepContent = case _ of
     { body: "Write down what’s on your mind under each pillar"
     , color: "#d5dee9"
     }
-  Snapshot ->
+  Finishing ->
     { body: "Finish ... When you’re ready, start again with a fresh set of pillars."
     , color: "#e5dbeb"
     }
