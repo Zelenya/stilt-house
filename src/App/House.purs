@@ -15,7 +15,6 @@ import Prelude
 import App.Pillars (PillarId, Pillars)
 import App.Pillars as Pillars
 import App.SetupPillars as Setup
-import App.UI.Button as Button
 import App.UI.CSS (css)
 import App.UI.Icon as Icon
 import Data.Array as Array
@@ -37,6 +36,7 @@ import Web.DOM.Node as Node
 import Web.DOM.ParentNode (QuerySelector(..))
 import Web.Event.Event (Event, preventDefault, target)
 import Web.HTML as HTML
+import Web.HTML.HTMLDialogElement as Dialog
 import Web.HTML.HTMLDocument as Document
 import Web.HTML.HTMLElement as HTMLElement
 import Web.HTML.HTMLInputElement as Input
@@ -78,7 +78,10 @@ data Action
   | WeightChanged NotePosition Weight
   | NoteRemoved
   | FinishClicked
+  | FinishConfirmed
   | RestartClicked
+  | PrintClicked
+  | HelpClicked
 
 type NotePosition = { pillarId :: PillarId, index :: Int }
 
@@ -147,6 +150,10 @@ handleAction save action = do
       for_ previous \board -> H.put (Showing board Nothing)
     RestartClicked, Showing board _ ->
       H.put (Choosing $ Just board)
+    PrintClicked, Showing (FinishedBoard _) _ ->
+      H.liftEffect (HTML.window >>= Window.print)
+    HelpClicked, Showing _ _ ->
+      withDialog helpDialogRef Dialog.showModal
     NoteSubmitted pillarId event, Showing (DraftBoard draft) openNote -> do
       H.liftEffect (preventDefault event)
       field <- getNoteInput pillarId
@@ -176,7 +183,12 @@ handleAction save action = do
       saveBoard (DraftBoard $ Pillars.modify pillarId removeNote draft) Nothing
       focusRef (noteEntryRef pillarId)
     FinishClicked, Showing (DraftBoard draft) _ ->
-      when (canFinish draft) (saveBoard (FinishedBoard $ finishDraft draft) Nothing)
+      when (canFinish draft) (withDialog finishDialogRef Dialog.showModal)
+    FinishConfirmed, Showing (DraftBoard draft) _ ->
+      when (canFinish draft) do
+        withDialog finishDialogRef (Dialog.close Nothing)
+        saveBoard (FinishedBoard $ finishDraft draft) Nothing
+        focusRef printActionRef
     _, _ -> pure unit
   where
   newDraft names = names <#> \name ->
@@ -195,6 +207,10 @@ handleAction save action = do
     element <- H.getHTMLElementRef ref
     for_ element (H.liftEffect <<< HTMLElement.focus)
 
+  withDialog ref use = do
+    element <- H.getHTMLElementRef ref
+    for_ (element >>= Dialog.fromHTMLElement) (H.liftEffect <<< use)
+
   changeNote :: NotePosition -> (Note -> Note) -> Draft -> Draft
   changeNote { pillarId, index } transform = Pillars.modify pillarId \pillar -> pillar
     { notes = fromMaybe pillar.notes (Array.modifyAt index transform pillar.notes) }
@@ -202,14 +218,18 @@ handleAction save action = do
 render :: forall m. MonadAff m => Screen -> H.ComponentHTML Action Slots m
 render = case _ of
   Choosing Nothing -> setup Setup.FirstHouse
-  -- Keep the board mounted while the restart dialog is open so Cancel preserves quick-add text.
-  Choosing (Just previous) -> HH.div_ [ renderBoard Nothing previous, setup Setup.ReplacementHouse ]
-  Showing board openNote -> HH.div_ [ renderBoard openNote board ]
+  -- Keep the board mounted so Cancel preserves quick-add text
+  Choosing (Just previous) -> HH.div_ (renderBoard Nothing previous <> [ setup Setup.ReplacementHouse ])
+  Showing board openNote -> HH.div_ (renderBoard openNote board)
   where
   setup mode = HH.slot (Proxy :: Proxy "setup") unit Setup.component mode SetupFinished
   renderBoard openNote = case _ of
-    DraftBoard draft -> renderDraft openNote draft
-    FinishedBoard finished -> renderFinishedBoard openNote finished
+    DraftBoard draft -> [ renderDraft openNote draft, renderHelpDialog, renderFinishDialog ]
+    FinishedBoard finished -> [ renderFinishedBoard openNote finished, renderHelpDialog ]
+
+  renderDraft :: forall w. Maybe NotePosition -> Draft -> HH.HTML w Action
+  renderDraft openNote house = renderHouse (Just house) $
+    Pillars.entries house <#> \{ id, value } -> renderPillar openNote id value
 
 canAddNote :: Pillar -> Boolean
 canAddNote pillar = Array.length pillar.notes < noteLimit
@@ -231,26 +251,13 @@ finishDraft draft = Finished $ draft <#> \pillar ->
     let text = trim note.text
     if text == "" then Nothing else Just (note { text = text })
 
-renderDraft :: forall w. Maybe NotePosition -> Draft -> HH.HTML w Action
-renderDraft openNote house =
-  renderHouse
-    [ HH.button
-        [ HP.type_ HP.ButtonButton
-        , HP.disabled (not $ canFinish house)
-        , HE.onClick (const FinishClicked)
-        ]
-        [ HH.text "Finish" ]
-    ]
-    $ Pillars.entries house <#> \{ id, value } -> renderPillar openNote id value
-
-renderHouse
-  :: forall w
-   . Array (HH.HTML w Action)
-  -> Array (HH.HTML w Action)
-  -> HH.HTML w Action
-renderHouse actions pillars = HH.main [ css "mx-auto grid max-w-[1200px] gap-6" ]
-  [ HH.div [ css "flex flex-wrap items-center gap-2" ]
-      (actions <> [ Button.render "Restart" RestartClicked ])
+renderHouse :: forall w. Maybe Draft -> Array (HH.HTML w Action) -> HH.HTML w Action
+renderHouse draft pillars = HH.main [ css ("mx-auto grid max-w-[1200px] gap-6 " <> boardClass) ]
+  [ HH.div [ css "flex flex-wrap justify-end gap-1 justify-self-end print:hidden", ARIA.role "group", ARIA.label "House actions" ] $
+      maybe [] finishButton draft
+        <> printButton
+        <> [ dockButton false Icon.Restart "Restart" RestartClicked [ ARIA.hasPopup "dialog" ] ]
+        <> [ dockButton false Icon.Help "Help" HelpClicked [ ARIA.hasPopup "dialog" ] ]
   , HH.img
       [ css "house-illustration mx-auto block h-auto w-full max-w-5xl"
       , HP.src "./stilt-house.webp"
@@ -258,8 +265,67 @@ renderHouse actions pillars = HH.main [ css "mx-auto grid max-w-[1200px] gap-6" 
       , HP.width 756
       , HP.height 384
       ]
-  , HH.div [ css "grid grid-cols-1 gap-6 min-[501px]:grid-cols-2 min-[901px]:grid-cols-4" ] pillars
+  , HH.div [ css "grid grid-cols-1 gap-6 min-[501px]:grid-cols-2 min-[901px]:grid-cols-4 print:grid-cols-4 print:gap-4" ] pillars
   ]
+  where
+  boardClass = if isNothing draft then "house-finished" else "print:hidden"
+
+  finishButton house =
+    [ dockButton true Icon.Check "Finish" FinishClicked
+        [ HP.disabled (not $ canFinish house), ARIA.hasPopup "dialog" ]
+    ]
+
+  printButton =
+    if isNothing draft then [ dockButton true Icon.Print "Save as" PrintClicked [ HP.ref printActionRef ] ]
+    else []
+
+  dockButton primary icon label action props = HH.button
+    ( [ css ("grid min-h-13 min-w-14 cursor-pointer place-content-center justify-items-center gap-1 rounded-xl border-0 px-1.5 py-1 text-xs whitespace-nowrap focus-visible:focus-ring disabled:cursor-default disabled:opacity-50 " <> color)
+      , HP.type_ HP.ButtonButton
+      , HE.onClick (const action)
+      ] <> props
+    )
+    [ Icon.render icon, HH.text label ]
+    where
+    color =
+      if primary then "bg-primary text-primary-foreground enabled:hover:bg-primary-hover"
+      else "bg-transparent text-board-control hover:bg-board-subtle"
+
+renderFinishDialog :: forall w. HH.HTML w Action
+renderFinishDialog = renderHouseDialog finishDialogRef "Done?" "The pillars will become read-only" "Cancel"
+  [ HH.button
+      [ css (dialogButton true), HP.type_ HP.ButtonButton, HE.onClick (const FinishConfirmed) ]
+      [ HH.text "Complete" ]
+  ]
+
+renderHelpDialog :: forall w. HH.HTML w Action
+renderHelpDialog = renderHouseDialog helpDialogRef "TODO (maybe take this out of modal)"
+  "Use the four pillars for areas of your life."
+  "Back"
+  []
+
+renderHouseDialog :: forall w. H.RefLabel -> String -> String -> String -> Array (HH.HTML w Action) -> HH.HTML w Action
+renderHouseDialog ref@(H.RefLabel descriptionId) heading description closeLabel buttons = HH.dialog
+  [ HP.ref ref
+  , ARIA.label heading
+  , ARIA.describedBy descriptionId
+  , css "m-auto w-[calc(100%-2rem)] max-w-96 rounded-2xl border border-solid border-board-border bg-board-surface p-4 text-inherit shadow-xl shadow-board-control/15 backdrop:bg-board-control/30"
+  ]
+  [ HH.h2 [ css "mb-1 focus:outline-none", HP.tabIndex (-1), HP.attr (HH.AttrName "autofocus") "" ] [ HH.text heading ]
+  , HH.p [ HP.id descriptionId, css "mt-0 mb-4 text-board-muted" ] [ HH.text description ]
+  , HH.form [ HP.method HP.Dialog, css "flex flex-wrap justify-end gap-2" ] $ Array.cons closeButton buttons
+  ]
+  where
+  closeButton = HH.button
+    [ css (dialogButton false)
+    , HP.type_ HP.ButtonSubmit
+    ]
+    [ HH.text closeLabel ]
+
+dialogButton :: Boolean -> String
+dialogButton primary = "rounded-lg border border-solid border-transparent px-3 py-2 focus-visible:focus-ring " <>
+  if primary then "bg-primary font-medium text-primary-foreground hover:bg-primary-hover active:bg-primary-active forced-colors:border-[ButtonText]"
+  else "bg-transparent text-board-control hover:bg-board-subtle"
 
 renderPillar :: forall w. Maybe NotePosition -> PillarId -> Pillar -> HH.HTML w Action
 renderPillar openNote pillarId pillar = HH.section [ css "min-w-0 wrap-anywhere" ]
@@ -302,7 +368,7 @@ renderPillar openNote pillarId pillar = HH.section [ css "min-w-0 wrap-anywhere"
     let layout = if editing then "house-note-editor items-start py-[5px]" else "h-10 items-center hover:border-board-border-hover"
     let escapeHandler = if editing then [ HE.handler' keydown (closeOnKey "Escape") ] else []
     HH.div
-      ([ css (noteBorder <> " flex min-w-0 gap-1 bg-board-surface px-1.5 " <> layout) ] <> escapeHandler)
+      ([ css (noteBorder <> " house-note-card flex min-w-0 gap-1 bg-board-surface px-1.5 " <> layout) ] <> escapeHandler)
       [ renderWeightToggle position pillar.name note.weight
       , if editing then renderNoteEditor position pillar.name note else renderDraftPreview position note
       ]
@@ -349,9 +415,9 @@ renderNoteEditor position pillarName note = HH.div [ css "min-w-0 flex-1" ]
       , HE.onValueInput NoteChanged
       , HE.handler' keydown (closeOnKey "Enter")
       ]
-  , HH.div [ css "mt-1 flex flex-wrap items-center gap-1" ]
+  , HH.div [ css "mt-1 flex justify-end gap-1" ]
       [ HH.button
-          [ css (noteControl <> " border-transparent p-0 hover:bg-board-danger-surface hover:text-board-danger")
+          [ css (noteControl <> " hover:bg-board-danger-surface hover:text-board-danger")
           , HP.type_ HP.ButtonButton
           , HP.title "Remove note"
           , ARIA.label "Remove note"
@@ -359,20 +425,22 @@ renderNoteEditor position pillarName note = HH.div [ css "min-w-0 flex-1" ]
           ]
           [ Icon.render Icon.Trash ]
       , HH.button
-          [ css (noteControl <> " ml-auto border-transparent px-2 py-0 hover:bg-board-subtle")
+          [ css (noteControl <> " hover:bg-board-subtle")
           , HP.type_ HP.ButtonButton
+          , HP.title "Done"
+          , ARIA.label "Done"
           , HE.onClick (const (NoteClosed Nothing))
           ]
-          [ HH.text "Done" ]
+          [ Icon.render Icon.Check ]
       ]
   ]
 
 renderFinishedBoard :: forall w. Maybe NotePosition -> Finished -> HH.HTML w Action
 renderFinishedBoard openNote = case _ of
-  Finished pillars -> renderHouse [] $
+  Finished pillars -> renderHouse Nothing $
     Pillars.entries pillars <#> \{ id, value: pillar } ->
       HH.section [ css "min-w-0 wrap-anywhere" ]
-        [ HH.h2 [ css "mb-2 text-center" ] [ HH.text pillar.name ]
+        [ HH.h2 [ css "mb-2 text-center print:break-after-avoid" ] [ HH.text pillar.name ]
         , HH.div [ css "grid gap-2" ] $ Array.mapWithIndex (renderNote id) pillar.notes
         ]
   where
@@ -391,24 +459,26 @@ renderFinishedBoard openNote = case _ of
       , HE.handler' keydown (closeOnKey "Escape")
       ]
     where
-    card cardLayout previewLayout interactions = HH.button
-      ( [ css (noteBorder <> " house-note flex w-full min-w-0 gap-2 bg-board-surface px-2.5 text-start text-inherit hover:border-board-border-hover " <> cardLayout)
-        , HP.type_ HP.ButtonButton
-        , HP.ref (noteCardRef position)
-        ] <> interactions
-      )
-      [ if note.weight == Heavy then
-          HH.span [ css "flex h-[1lh] flex-none items-center text-board-control" ]
-            [ Icon.render Icon.Weight, HH.span [ css "sr-only" ] [ HH.text "Heavy" ] ]
-        else HH.text ""
-      , renderNoteText previewLayout note
+    card cardLayout previewLayout interactions = HH.div [ css "contents print:block" ]
+      [ HH.button
+          ( [ css (noteBorder <> " house-note flex w-full min-w-0 gap-2 bg-board-surface px-2.5 text-start text-inherit hover:border-board-border-hover print:contents " <> cardLayout)
+            , HP.type_ HP.ButtonButton
+            , HP.ref (noteCardRef position)
+            ] <> interactions
+          )
+          [ if note.weight == Heavy then
+              HH.span [ css "flex h-[1lh] flex-none items-center text-board-control print:inline" ]
+                [ Icon.render Icon.Weight, HH.span [ css "sr-only print:not-sr-only" ] [ HH.text "Heavy " ] ]
+            else HH.text ""
+          , renderNoteText (previewLayout <> " print:inline print:overflow-visible print:whitespace-pre-wrap print:wrap-anywhere print:text-clip") note
+          ]
       ]
 
 noteBorder :: String
 noteBorder = "rounded-lg border border-solid border-board-border"
 
 noteControl :: String
-noteControl = "house-note-control inline-grid h-8 min-w-8 cursor-pointer place-items-center rounded-md border border-solid bg-transparent text-board-control"
+noteControl = "house-note-control inline-grid size-8 cursor-pointer place-items-center rounded-md border border-solid border-transparent bg-transparent p-0 text-board-control"
 
 closeOnKey :: String -> Event -> Maybe Action
 closeOnKey shortcut event = do
@@ -424,3 +494,12 @@ noteCardRef { pillarId, index } = H.RefLabel ("note-" <> show (Pillars.number pi
 
 noteEditorRef :: NotePosition -> H.RefLabel
 noteEditorRef { pillarId, index } = H.RefLabel ("note-editor-" <> show (Pillars.number pillarId) <> "-" <> show index)
+
+finishDialogRef :: H.RefLabel
+finishDialogRef = H.RefLabel "finish-dialog"
+
+helpDialogRef :: H.RefLabel
+helpDialogRef = H.RefLabel "help-dialog"
+
+printActionRef :: H.RefLabel
+printActionRef = H.RefLabel "print-action"

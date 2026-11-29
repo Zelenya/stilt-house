@@ -85,8 +85,20 @@
     mask-image: url("lucide-static/icons/circle-alert.svg");
   }
 
+  .lucide-check {
+    mask-image: url("lucide-static/icons/check.svg");
+  }
+
   .lucide-help {
     mask-image: url("lucide-static/icons/circle-question-mark.svg");
+  }
+
+  .lucide-print {
+    mask-image: url("lucide-static/icons/printer.svg");
+  }
+
+  .lucide-restart {
+    mask-image: url("lucide-static/icons/rotate-ccw.svg");
   }
 
   .lucide-trash {
@@ -97,8 +109,10 @@
     mask-image: url("lucide-static/icons/weight.svg");
   }
 
-  body:has(.focus-setup[open]) {
-    overflow: hidden;
+  @media screen {
+    body:has(.focus-setup[open]) {
+      overflow: hidden;
+    }
   }
 
   .house-illustration {
@@ -108,7 +122,19 @@
     mask-composite: intersect;
   }
 
+  @media print {
+    dialog,
+    dialog::backdrop {
+      display: none;
+    }
+
+    body:has(.house-finished) {
+      background: white;
+    }
+  }
+
   .house-note:focus-visible,
+  .house-note-card:has(> .house-note:focus-visible),
   .house-note-editor:has(textarea:focus-visible),
   .house-note-entry:has(> input:focus-visible),
   .house-note-entry button:focus-visible,
@@ -117,6 +143,7 @@
     @apply focus-ring;
   }
 
+  .house-note-card > .house-note:focus-visible,
   .house-note-editor textarea:focus-visible,
   .house-note-entry > input:focus-visible,
   .house-note-control > input:focus-visible {
