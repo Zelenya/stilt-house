@@ -289,7 +289,7 @@ renderPillar openNote pillarId pillar = HH.section [ css "min-w-0 wrap-anywhere"
             [ HH.text "+" ]
         ]
     | otherwise = HH.p
-        [ css "m-0 flex min-h-10 items-center rounded-lg text-board-muted focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-board-focus"
+        [ css "m-0 flex min-h-10 items-center rounded-lg text-board-muted focus-visible:focus-ring"
         , HP.ref (noteEntryRef pillarId)
         , HP.tabIndex (-1)
         , ARIA.role "status"
@@ -307,7 +307,7 @@ renderPillar openNote pillarId pillar = HH.section [ css "min-w-0 wrap-anywhere"
       , if editing then renderNoteEditor position pillar.name note else renderDraftPreview position note
       ]
 
-  renderDraftPreview :: forall w. NotePosition -> Note -> HH.HTML w Action
+  renderDraftPreview :: NotePosition -> Note -> HH.HTML w Action
   renderDraftPreview position note = HH.button
     [ css "house-note flex h-full min-w-0 flex-1 items-center rounded-md border-0 bg-transparent py-0 pr-0 pl-1 text-start text-inherit"
     , HP.type_ HP.ButtonButton
@@ -317,9 +317,9 @@ renderPillar openNote pillarId pillar = HH.section [ css "min-w-0 wrap-anywhere"
     ]
     [ renderNoteText "truncate" note ]
 
-  renderWeightToggle :: forall w. NotePosition -> String -> Weight -> HH.HTML w Action
+  renderWeightToggle :: NotePosition -> String -> Weight -> HH.HTML w Action
   renderWeightToggle position pillarName weight = HH.label
-    [ css "house-note-control relative grid size-6 shrink-0 cursor-pointer place-items-center rounded-md border border-solid border-board-border bg-transparent text-board-control hover:border-board-border-hover hover:bg-board-subtle has-checked:border-board-selected-border has-checked:bg-board-selected-surface has-checked:text-board-selected"
+    [ css "house-note-control relative grid size-6 shrink-0 cursor-pointer place-items-center rounded-md border border-solid border-board-border bg-transparent text-board-control hover:border-board-border-hover hover:bg-board-subtle has-checked:border-accent has-checked:bg-accent-surface has-checked:text-primary-foreground"
     , HP.title "Heavy"
     ]
     [ HH.input
@@ -339,7 +339,7 @@ renderNoteText layout note = HH.span [ css ("min-w-0 flex-1 " <> layout) ]
 renderNoteEditor :: forall w. NotePosition -> String -> Note -> HH.HTML w Action
 renderNoteEditor position pillarName note = HH.div [ css "min-w-0 flex-1" ]
   [ HH.textarea
-      [ css "field-sizing-content min-h-[1.5em] max-h-48 border-0 bg-transparent px-1 py-0.75 wrap-anywhere text-inherit outline-none"
+      [ css "field-sizing-content min-h-[1.5em] max-h-48 border-0 bg-transparent px-1 py-0.75 wrap-anywhere text-inherit"
       , HP.ref (noteEditorRef position)
       , HP.value note.text
       , HP.rows 1
@@ -381,7 +381,7 @@ renderFinishedBoard openNote = case _ of
     let mode = if openNote == Just position then Expanded else Collapsed
     renderFinishedNote mode position note
 
-  renderFinishedNote :: forall w. NoteCardMode -> NotePosition -> Note -> HH.HTML w Action
+  renderFinishedNote :: NoteCardMode -> NotePosition -> Note -> HH.HTML w Action
   renderFinishedNote mode position note = case mode of
     Collapsed -> card "h-10 items-center py-0" "truncate"
       [ ARIA.expanded "false", HE.onClick (const (NoteOpened position)) ]

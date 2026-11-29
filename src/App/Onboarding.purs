@@ -73,10 +73,10 @@ dialogRef = H.RefLabel "onboarding"
 render :: forall w. State -> HH.HTML w Action
 render { storageNotice, step } = HH.dialog
   [ HP.ref dialogRef
-  , css "onboarding"
+  , css "onboarding shadow-xl shadow-board-control/15"
   , ARIA.label "Onboarding"
   , HE.handler (EventType "cancel") (const (Navigated Finish))
-  , HE.handler' keydown (keyAction previous forward.destination)
+  , HE.handler' keydown keyAction
   ]
   [ HH.div
       [ css "onboarding-viewport"
@@ -87,7 +87,7 @@ render { storageNotice, step } = HH.dialog
           [ css "onboarding-track"
           , HP.style ("--step: " <> show index)
           ]
-          (renderStep step <$> steps)
+          (renderStep <$> steps)
       ]
   , HH.p [ css "sr-only", ARIA.role "status", ARIA.atomic "true" ]
       [ HH.text announcement ]
@@ -120,54 +120,39 @@ render { storageNotice, step } = HH.dialog
     Nothing -> { destination: Finish, label: "Finish onboarding", icon: "✓" }
   index = genericFromEnum step
   announcement = "Step " <> show (index + 1) <> " of " <> show (Array.length steps) <> ". "
-    <> (stepContent step).body
+    <> stepText step
 
-  keyAction :: Maybe Step -> Destination -> Event -> Maybe Action
-  keyAction previous forward event = do
+  keyAction :: Event -> Maybe Action
+  keyAction event = do
     key <- Keyboard.fromEvent event
     case Keyboard.key key of
       _ | Keyboard.isComposing key -> Nothing
       "Enter" | Keyboard.repeat key -> Just (KeyHandled event Nothing)
       _ | Keyboard.altKey key || Keyboard.ctrlKey key || Keyboard.metaKey key || Keyboard.shiftKey key -> Nothing
       "ArrowLeft" -> (navigate <<< GoTo) <$> previous
-      "ArrowRight" -> case forward of
-        GoTo _ -> Just (navigate forward)
+      "ArrowRight" -> case forward.destination of
+        GoTo _ -> Just (navigate forward.destination)
         Finish -> Nothing
-      "Enter" | onDialogSurface -> Just (navigate forward)
+      "Enter" | onDialogSurface -> Just (navigate forward.destination)
       _ -> Nothing
     where
     navigate = KeyHandled event <<< Just
     onDialogSurface = isJust (target event >>= Dialog.fromEventTarget)
       || isJust (target event >>= Div.fromEventTarget)
 
-  renderStep :: forall w. Step -> Step -> HH.HTML w Action
-  renderStep current step = HH.article [ css "onboarding-slide", ARIA.hidden (show (current /= step)) ]
+  renderStep :: Step -> HH.HTML w Action
+  renderStep item = HH.article [ css "onboarding-slide", ARIA.hidden (show (step /= item)) ]
     [ HH.div
-        [ css "onboarding-art"
-        , HP.style ("background-color: " <> content.color)
+        [ css "onboarding-art bg-accent-surface"
         , ARIA.hidden "true"
         ]
         []
-    , HH.p_ [ HH.text content.body ]
+    , HH.p_ [ HH.text (stepText item) ]
     ]
-    where
-    content = stepContent step
 
-stepContent :: Step -> { body :: String, color :: String }
-stepContent = case _ of
-  Welcome ->
-    { body: "This is not a TODO app. See what’s taking up space in your life and where you want to find more balance"
-    , color: "#cdded1"
-    }
-  Pillars ->
-    { body: "Pick four areas of your life to focus on for the next couple of days or weeks"
-    , color: "#e8d9c1"
-    }
-  Notes ->
-    { body: "Write down what’s on your mind under each pillar"
-    , color: "#d5dee9"
-    }
-  Finishing ->
-    { body: "Finish ... When you’re ready, start again with a fresh set of pillars."
-    , color: "#e5dbeb"
-    }
+stepText :: Step -> String
+stepText = case _ of
+  Welcome -> "This is not a TODO app. See what’s taking up space in your life and where you want to find more balance"
+  Pillars -> "Pick four areas of your life to focus on for the next couple of days or weeks"
+  Notes -> "Write down what’s on your mind under each pillar"
+  Finishing -> "Finish ... When you’re ready, start again with a fresh set of pillars."

@@ -7,19 +7,26 @@
 @source "./index.html";
 
 @theme {
-  --color-board-background: #dcd7d0;
+  --color-primary: #f3d8c7;
+  --color-primary-hover: #eeccba;
+  --color-primary-active: #e7bea8;
+  --color-primary-foreground: #634639;
+  --color-accent: #97583d;
+  --color-accent-surface: #fae8dc;
+  --color-page-background: #dcd7d0;
   --color-board-surface: #fffdf9;
   --color-board-subtle: #ede9e2;
   --color-board-border: #aaa296;
   --color-board-border-hover: #746b5e;
   --color-board-muted: #625a50;
   --color-board-control: #554e44;
-  --color-board-focus: #315d96;
-  --color-board-selected: #304a34;
-  --color-board-selected-border: #718673;
-  --color-board-selected-surface: #e5ede4;
   --color-board-danger: #842f20;
   --color-board-danger-surface: #f7e9e5;
+}
+
+@utility focus-ring {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
 }
 
 /* Keep native browser controls instead of applying Tailwind's reset. */
@@ -29,10 +36,11 @@
   }
 
   body {
-    margin: 24px;
+    --page-margin: 24px;
+    margin: var(--page-margin);
     font: 14px/1.5 system-ui, sans-serif;
     color: #222;
-    background: white;
+    background: var(--color-page-background);
   }
 
   h1,
@@ -73,6 +81,14 @@
 
 @layer components {
 
+  .lucide-alert {
+    mask-image: url("lucide-static/icons/circle-alert.svg");
+  }
+
+  .lucide-help {
+    mask-image: url("lucide-static/icons/circle-question-mark.svg");
+  }
+
   .lucide-trash {
     mask-image: url("lucide-static/icons/trash.svg");
   }
@@ -81,8 +97,8 @@
     mask-image: url("lucide-static/icons/weight.svg");
   }
 
-  body:has(.house-illustration) {
-    background: var(--color-board-background);
+  body:has(.focus-setup[open]) {
+    overflow: hidden;
   }
 
   .house-illustration {
@@ -98,35 +114,32 @@
   .house-note-entry button:focus-visible,
   .house-note-control:focus-visible,
   .house-note-control:has(> input:focus-visible) {
-    outline: 2px solid var(--color-board-focus);
-    outline-offset: -2px;
+    @apply focus-ring;
   }
 
-  .house-note-entry:has(> input:focus-visible) > input {
+  .house-note-editor textarea:focus-visible,
+  .house-note-entry > input:focus-visible,
+  .house-note-control > input:focus-visible {
     outline: none;
   }
 
   .onboarding {
     --gutter: clamp(1rem, 5vw, 2rem);
     --slide-duration: 360ms;
-    --muted: #535e56;
-    --accent: #25352c;
-    --focus: #53685a;
     width: min(33rem, calc(100% - 2rem));
     max-width: none;
     max-height: calc(100% - 2rem);
     max-height: calc(100dvh - 2rem);
     padding: var(--gutter) 0 clamp(1rem, 4vw, 1.5rem);
     overflow: auto;
-    border: 1px solid #e0e6e1;
+    border: 1px solid var(--color-board-border);
     border-radius: 1.5rem;
-    color: #19241d;
-    background: #fff;
-    box-shadow: 0 2px 6px rgb(37 52 42 / 4%), 0 20px 64px rgb(37 52 42 / 10%);
+    color: inherit;
+    background: var(--color-board-surface);
   }
 
   .onboarding::backdrop {
-    background: #fff;
+    background: var(--color-page-background);
   }
 
   .onboarding-footer {
@@ -171,7 +184,7 @@
 
   .onboarding-slide p {
     margin: 0;
-    color: var(--muted);
+    color: var(--color-board-muted);
     font-size: .975rem;
     line-height: 1.6;
   }
@@ -184,13 +197,13 @@
   .onboarding-dot {
     width: .5rem;
     height: .5rem;
-    border: 1px solid #7f8c82;
+    border: 1px solid var(--color-board-border-hover);
     border-radius: 50%;
   }
 
   .onboarding-dot-current {
-    border-color: var(--accent);
-    background: var(--accent);
+    border-color: var(--color-accent);
+    background: var(--color-accent);
     transform: scale(1.15);
   }
 
@@ -208,7 +221,7 @@
   }
 
   .onboarding button:focus-visible {
-    outline: 2px solid var(--focus);
+    outline: 2px solid var(--color-accent);
     outline-offset: 3px;
   }
 
@@ -220,17 +233,17 @@
 
   .onboarding .onboarding-back {
     justify-self: start;
-    border-color: #dfe5e0;
-    color: var(--accent);
-    background: #fff;
+    border-color: var(--color-board-border);
+    color: var(--color-board-control);
+    background: var(--color-board-surface);
   }
 
   .onboarding-back:hover:not([aria-disabled="true"]) {
-    background: #f1f4f1;
+    background: var(--color-board-subtle);
   }
 
   .onboarding-back:active:not([aria-disabled="true"]) {
-    background: #e5ece6;
+    background: var(--color-accent-surface);
   }
 
   .onboarding-back[aria-disabled="true"] {
@@ -241,21 +254,21 @@
   .onboarding .onboarding-next {
     justify-self: end;
     border-color: transparent;
-    color: #634639;
-    background: #f3d8c7;
+    color: var(--color-primary-foreground);
+    background: var(--color-primary);
   }
 
   .onboarding-next:hover {
-    background: #eeccba;
+    background: var(--color-primary-hover);
   }
 
   .onboarding-next:active {
-    background: #e7bea8;
+    background: var(--color-primary-active);
   }
 
   .onboarding-notice {
     margin: 1rem var(--gutter) 0;
-    color: #704928;
+    color: var(--color-board-danger);
   }
 
   @keyframes onboarding-enter {

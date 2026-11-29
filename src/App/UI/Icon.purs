@@ -6,7 +6,7 @@ import App.UI.CSS (css)
 import Halogen.HTML as HH
 import Halogen.HTML.Properties.ARIA as ARIA
 
-data Icon = Trash | Weight
+data Icon = Alert | Help | Trash | Weight
 
 render :: forall w action. Icon -> HH.HTML w action
 render icon = HH.span
@@ -16,5 +16,7 @@ render icon = HH.span
   []
   where
   iconClass = case icon of
+    Alert -> "lucide-alert"
+    Help -> "lucide-help"
     Trash -> "lucide-trash"
     Weight -> "lucide-weight"

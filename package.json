@@ -12,7 +12,6 @@
     "build": "npm run bundle && vite build",
     "dev": "npm run bundle && vite",
     "preview": "vite preview",
-    "test": "spago test",
     "format": "node tools/formatter/run.mjs format-in-place",
     "format:check": "node tools/formatter/run.mjs check",
     "format:editor": "node tools/formatter/run.mjs format"

@@ -3,9 +3,10 @@ module App.UI.Combobox (Input, Value(..), component, valueText) where
 import Prelude
 
 import App.UI.CSS (css)
+import App.UI.Icon as Icon
 import Data.Array as Array
 import Data.Foldable (for_)
-import Data.Maybe (Maybe(..), isJust, isNothing, maybe)
+import Data.Maybe (Maybe(..), fromMaybe, isJust, isNothing, maybe)
 import Data.String.CodeUnits (contains)
 import Data.String.Common (toLower, trim)
 import Data.String.Pattern (Pattern(..))
@@ -44,14 +45,15 @@ data Popup = Closed | Open (Maybe String)
 
 data Direction = Up | Down
 
+data NavigationKey = ArrowKey Direction | TabKey
+
 data Action
   = Received Input
   | Opened
   | Typed String
   | Blurred
-  | Tabbed
   | CaretMoved
-  | Navigated Direction Event
+  | Navigated NavigationKey Event
   | Accepted Event
   | Dismissed Event
   | OptionPressed Event
@@ -72,25 +74,27 @@ handleAction = case _ of
   Received input -> H.modify_ _ { input = input }
   Opened -> H.modify_ _ { popup = Open Nothing }
   Typed text -> setValue (Editing text) (Open Nothing)
-  Blurred -> do
-    { input } <- H.get
-    case input.value of
-      Editing _ -> maybe closeMenu commit (matchNames input).typedName
-      Committed _ -> closeMenu
-  Tabbed -> closeMenu
+  Blurred -> closeMenu
   CaretMoved -> H.modify_ \state -> case state.popup of
     Closed -> state
     Open Nothing -> state
     Open (Just _) -> state { popup = Open Nothing }
-  Navigated direction event -> do
+  Navigated key event -> do
     { input, popup } <- H.get
     let
       { options } = matchNames input
-      next = Open (move direction options popup)
-    unless (Array.null options) do
+      next direction = (Open <<< Just) <$> move direction options popup
+      nextPopup = case key of
+        ArrowKey direction -> next direction
+        TabKey -> case popup of
+          Closed -> Nothing
+          Open _ -> do
+            moved <- next Down
+            if moved == popup then Nothing else Just moved
+    for_ nextPopup \selection -> do
       H.liftEffect (preventDefault event)
-      when (next /= popup) do
-        H.modify_ _ { popup = next }
+      when (selection /= popup) do
+        H.modify_ _ { popup = selection }
         option <- H.getRef activeOptionRef
         for_ option (H.liftEffect <<< revealOption)
   Accepted event -> do
@@ -163,77 +167,81 @@ keyAction event = do
   if Keyboard.isComposing key || Keyboard.altKey key || Keyboard.ctrlKey key || Keyboard.metaKey key then
     Nothing
   else case Keyboard.key key of
-    "Tab" -> Just Tabbed
     "ArrowLeft" -> Just CaretMoved
     "ArrowRight" -> Just CaretMoved
     _ | Keyboard.shiftKey key -> Nothing
-    "ArrowUp" -> Just (Navigated Up event)
-    "ArrowDown" -> Just (Navigated Down event)
+    "Tab" -> Just (Navigated TabKey event)
+    "ArrowUp" -> Just (Navigated (ArrowKey Up) event)
+    "ArrowDown" -> Just (Navigated (ArrowKey Down) event)
     "Enter" -> Just (Accepted event)
     "Escape" -> Just (Dismissed event)
     _ -> Nothing
 
 render :: forall m. State -> H.ComponentHTML Action () m
-render { input, popup } = HH.div [ css "grid min-w-0 gap-1" ]
-  [ HH.label [ HP.for input.id ] [ HH.text input.label ]
-  , HH.div [ css "relative" ]
-      [ HH.input $
-          [ HP.id input.id
-          , css "focus:outline-2 focus:outline-offset-2 focus:outline-[#53685a]"
-          , HP.required true
-          , HP.value name
-          , HP.placeholder "Choose or type a name"
-          , HP.autocomplete HP.AutocompleteOff
-          , ARIA.role "combobox"
-          , ARIA.autoComplete "list"
-          , ARIA.expanded (show open)
-          , HE.onClick (const Opened)
-          , HE.onValueInput Typed
-          , HE.onBlur (const Blurred)
-          , HE.handler' (EventType "keydown") keyAction
-          ]
-            <> (if open then [ ARIA.controls listId ] else [])
-            <> Array.fromFoldable (ARIA.activeDescendant <<< optionId <$> activeIndex)
-            <> (if invalid then [ ARIA.invalid "true" ] else [])
-            <> (if isJust fieldMessage then [ ARIA.describedBy messageId ] else [])
-      , if open then
-          HH.ul
-            [ HP.id listId
-            , ARIA.role "listbox"
-            , ARIA.label input.label
-            , css "absolute inset-x-0 top-full z-10 m-0 mt-1 max-h-48 list-none overflow-y-auto rounded border border-solid border-[#ccc] bg-white p-1 shadow-sm"
-            ]
-            (Array.mapWithIndex renderOption options)
-        else HH.text ""
+render { input, popup } = HH.div [ css "relative min-w-0" ]
+  [ HH.input $
+      [ HP.id input.id
+      , css
+          ( "block min-h-10 rounded-lg border border-solid border-board-border bg-board-surface px-2.5 text-inherit placeholder-shown:bg-board-subtle placeholder:text-board-muted hover:border-board-border-hover focus-visible:focus-ring"
+              <> " aria-[invalid=true]:pr-9 aria-[invalid=true]:outline-2 aria-[invalid=true]:outline-solid aria-[invalid=true]:-outline-offset-2 aria-[invalid=true]:outline-board-danger aria-[invalid=true]:focus-visible:outline-3 aria-[invalid=true]:focus-visible:-outline-offset-3"
+          )
+      , HP.required true
+      , HP.value name
+      , HP.placeholder "Type or select…"
+      , HP.autocomplete HP.AutocompleteOff
+      , ARIA.role "combobox"
+      , ARIA.label input.label
+      , ARIA.autoComplete "list"
+      , ARIA.expanded (show open)
+      , HE.onClick (const Opened)
+      , HE.onValueInput Typed
+      , HE.onBlur (const Blurred)
+      , HE.handler' (EventType "keydown") keyAction
       ]
-  , case fieldMessage of
+        <> (if open then [ ARIA.controls listId ] else [])
+        <> Array.fromFoldable (ARIA.activeDescendant <<< optionId <$> activeIndex)
+        <> (if isJust validationError then [ ARIA.invalid "true", ARIA.describedBy errorMessageId ] else [])
+  , HH.span
+      [ HP.id errorMessageId
+      , ARIA.role "status"
+      , css "sr-only"
+      ]
+      [ HH.text (fromMaybe "" validationError) ]
+  , case validationError of
       Nothing -> HH.text ""
-      Just message -> HH.p [ HP.id messageId, ARIA.role "status", css messageClass ] [ HH.text message ]
+      Just message -> HH.span
+        [ css "absolute inset-y-0 right-0 grid w-9 place-items-center text-board-danger"
+        , HP.title message
+        , ARIA.hidden "true"
+        ]
+        [ Icon.render Icon.Alert ]
+  , if open then
+      HH.ul
+        [ HP.id listId
+        , ARIA.role "listbox"
+        , ARIA.label input.label
+        , css "absolute inset-x-0 top-full z-10 m-0 mt-1 max-h-36 list-none overflow-y-auto rounded-lg border border-solid border-board-border bg-board-surface p-1 shadow-md shadow-board-control/15"
+        ]
+        (Array.mapWithIndex renderOption options)
+    else HH.text ""
   ]
   where
-  { options, customName, typedName } = matchNames input
+  { options, customName } = matchNames input
   open = expanded options popup
   activeIndex = highlightedIndex options popup
   name = valueText input.value
   validationError = case input.value of
-    Editing _ -> input.validate (trim name)
+    Editing _ -> input.validate name
     Committed _ -> Nothing
-  invalid = isJust validationError
-  fieldMessage = case input.value of
-    Editing _
-      | not open && isJust typedName -> Just "Press Enter to confirm."
-      | otherwise -> validationError
-    Committed _ -> Nothing
-  messageClass = if invalid then "m-0 text-sm text-red-700" else "m-0 text-sm"
+  errorMessageId = input.id <> "-error"
   listId = input.id <> "-options"
-  messageId = input.id <> "-message"
   optionId index = listId <> "-" <> show index
 
   renderOption index option = HH.li
     ( [ HP.id (optionId index)
       , ARIA.role "option"
       , ARIA.selected (show selected)
-      , css ("cursor-pointer wrap-anywhere rounded px-2 py-1 " <> highlightClass)
+      , css "cursor-pointer wrap-anywhere rounded px-2 py-1 aria-selected:bg-primary aria-selected:text-primary-foreground aria-[selected=false]:hover:bg-accent-surface"
       , HE.handler (EventType "mousedown") OptionPressed
       , HE.onClick (const (OptionChosen option))
       ] <> (if selected then [ HP.ref activeOptionRef ] else [])
@@ -241,7 +249,6 @@ render { input, popup } = HH.div [ css "grid min-w-0 gap-1" ]
     [ HH.text (if Just option == customName then "Use “" <> option <> "”" else option) ]
     where
     selected = activeIndex == Just index
-    highlightClass = if selected then "bg-blue-100" else "hover:bg-neutral-100"
 
 activeOptionRef :: H.RefLabel
 activeOptionRef = H.RefLabel "active-option"
