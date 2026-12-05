@@ -7,7 +7,7 @@ import App.UI.Icon as Icon
 import Data.Array as Array
 import Data.Foldable (for_)
 import Data.Maybe (Maybe(..), fromMaybe, isJust, isNothing, maybe)
-import Data.String.CodeUnits (contains)
+import Data.String.CodeUnits as CodeUnits
 import Data.String.Common (toLower, trim)
 import Data.String.Pattern (Pattern(..))
 import Effect (Effect)
@@ -27,6 +27,7 @@ type State = { input :: Input, popup :: Popup }
 type Input =
   { id :: String
   , label :: String
+  , maxLength :: Int
   , options :: Array String
   , validate :: String -> Maybe String
   , value :: Value
@@ -137,7 +138,7 @@ matchNames input =
   where
   name = trim (valueText input.value)
   query = toLower name
-  presets = Array.filter (contains (Pattern query) <<< matchKey) input.options
+  presets = Array.filter (CodeUnits.contains (Pattern query) <<< matchKey) input.options
   valid = name /= "" && isNothing (input.validate name)
   exact = if valid then Array.find (\option -> matchKey option == query) presets else Nothing
   customName = if valid && isNothing exact then Just name else Nothing
@@ -178,19 +179,19 @@ keyAction event = do
     _ -> Nothing
 
 render :: forall m. State -> H.ComponentHTML Action () m
-render { input, popup } = HH.div [ css "relative min-w-0" ]
+render { input, popup } = HH.div
+  [ css ("relative flex min-h-10 min-w-0 items-center gap-1.5 rounded-lg border border-solid border-board-border bg-board-surface pr-2.5 has-placeholder-shown:bg-board-subtle hover:border-board-border-hover " <> outline) ]
   [ HH.input $
       [ HP.id input.id
-      , css
-          ( "block min-h-10 rounded-lg border border-solid border-board-border bg-board-surface px-2.5 text-inherit placeholder-shown:bg-board-subtle placeholder:text-board-muted hover:border-board-border-hover focus-visible:focus-ring"
-              <> " aria-[invalid=true]:pr-9 aria-[invalid=true]:outline-2 aria-[invalid=true]:outline-solid aria-[invalid=true]:-outline-offset-2 aria-[invalid=true]:outline-board-danger aria-[invalid=true]:focus-visible:outline-3 aria-[invalid=true]:focus-visible:-outline-offset-3"
-          )
+      , css "flex-1 self-stretch rounded-[inherit] border-0 bg-transparent pr-0 pl-2.5 text-inherit placeholder:text-board-muted focus:outline-none"
       , HP.required true
+      , HP.prop (HH.PropName "maxLength") input.maxLength
       , HP.value name
       , HP.placeholder "Type or select…"
       , HP.autocomplete HP.AutocompleteOff
       , ARIA.role "combobox"
       , ARIA.label input.label
+      , ARIA.describedBy (countId <> " " <> statusId)
       , ARIA.autoComplete "list"
       , ARIA.expanded (show open)
       , HE.onClick (const Opened)
@@ -200,17 +201,23 @@ render { input, popup } = HH.div [ css "relative min-w-0" ]
       ]
         <> (if open then [ ARIA.controls listId ] else [])
         <> Array.fromFoldable (ARIA.activeDescendant <<< optionId <$> activeIndex)
-        <> (if isJust validationError then [ ARIA.invalid "true", ARIA.describedBy errorMessageId ] else [])
+        <> (if isJust validationError then [ ARIA.invalid "true" ] else [])
   , HH.span
-      [ HP.id errorMessageId
+      [ HP.id statusId
       , ARIA.role "status"
       , css "sr-only"
       ]
-      [ HH.text (fromMaybe "" validationError) ]
+      [ HH.text (fromMaybe (if atLimit then "Character limit reached" else "") validationError) ]
+  , HH.label
+      [ HP.for input.id, HP.id countId, css ("shrink-0 cursor-text text-xs tabular-nums " <> counterStyle) ]
+      [ HH.text (show used <> "/" <> show input.maxLength)
+      , HH.span [ css "sr-only" ] [ HH.text " characters" ]
+      ]
   , case validationError of
       Nothing -> HH.text ""
-      Just message -> HH.span
-        [ css "absolute inset-y-0 right-0 grid w-9 place-items-center text-board-danger"
+      Just message -> HH.label
+        [ HP.for input.id
+        , css "grid shrink-0 cursor-text place-items-center text-board-danger"
         , HP.title message
         , ARIA.hidden "true"
         ]
@@ -230,10 +237,18 @@ render { input, popup } = HH.div [ css "relative min-w-0" ]
   open = expanded options popup
   activeIndex = highlightedIndex options popup
   name = valueText input.value
+  used = CodeUnits.length name
+  atLimit = used >= input.maxLength
+  counterStyle
+    | input.maxLength - used > 5 = "sr-only"
+    | atLimit = "font-semibold text-board-danger"
+    | otherwise = "text-board-muted"
+  countId = input.id <> "-count"
   validationError = case input.value of
     Editing _ -> input.validate name
     Committed _ -> Nothing
-  errorMessageId = input.id <> "-error"
+  outline = if isJust validationError then "outline-2 outline-solid -outline-offset-2 outline-board-danger has-focus-visible:outline-3" else "has-focus-visible:focus-ring"
+  statusId = input.id <> "-status"
   listId = input.id <> "-options"
   optionId index = listId <> "-" <> show index
 

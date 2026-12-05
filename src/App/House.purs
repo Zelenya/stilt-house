@@ -327,9 +327,14 @@ dialogButton primary = "rounded-lg border border-solid border-transparent px-3 p
   if primary then "bg-primary font-medium text-primary-foreground hover:bg-primary-hover active:bg-primary-active forced-colors:border-[ButtonText]"
   else "bg-transparent text-board-control hover:bg-board-subtle"
 
+renderPillarHeading :: forall w action. String -> HH.HTML w action
+renderPillarHeading name = HH.h2
+  [ css "mb-2 text-center [@media_screen]:truncate print:break-after-avoid", HP.title name ]
+  [ HH.text name ]
+
 renderPillar :: forall w. Maybe NotePosition -> PillarId -> Pillar -> HH.HTML w Action
 renderPillar openNote pillarId pillar = HH.section [ css "min-w-0 wrap-anywhere" ]
-  [ HH.h2 [ css "mb-2 text-center" ] [ HH.text pillar.name ]
+  [ renderPillarHeading pillar.name
   , HH.div [ css "mb-2 grid gap-2 empty:hidden" ] $
       Array.mapWithIndex renderDraftNote pillar.notes
   , renderEntry
@@ -440,7 +445,7 @@ renderFinishedBoard openNote = case _ of
   Finished pillars -> renderHouse Nothing $
     Pillars.entries pillars <#> \{ id, value: pillar } ->
       HH.section [ css "min-w-0 wrap-anywhere" ]
-        [ HH.h2 [ css "mb-2 text-center print:break-after-avoid" ] [ HH.text pillar.name ]
+        [ renderPillarHeading pillar.name
         , HH.div [ css "grid gap-2" ] $ Array.mapWithIndex (renderNote id) pillar.notes
         ]
   where

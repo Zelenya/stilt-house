@@ -149,6 +149,7 @@ render state = case state.mode of
   renderPillar { id, value } = HH.slot (Proxy :: Proxy "choice") id Combobox.component
     { id: "pillar-" <> number
     , label: "Focus area " <> number
+    , maxLength: 32
     , validate
     , value
     , options: Array.filter (isNothing <<< validate) pillarOptions
