@@ -16,6 +16,7 @@ import App.Help as Help
 import App.Pillars (PillarId, Pillars)
 import App.Pillars as Pillars
 import App.SetupPillars as Setup
+import App.UI.Button as Button
 import App.UI.CSS (css)
 import App.UI.Icon as Icon
 import Data.Array as Array
@@ -262,11 +263,11 @@ finishDraft draft = Finished $ draft <#> \pillar ->
 
 renderHouse :: forall w. Maybe Draft -> Array (HH.HTML w Action) -> HH.HTML w Action
 renderHouse draft pillars = HH.main [ css ("mx-auto grid max-w-[1200px] gap-6 " <> boardClass) ]
-  [ HH.div [ css "flex flex-wrap justify-end gap-1 justify-self-end print:hidden", ARIA.role "group", ARIA.label "House actions" ] $
-      maybe [] finishButton draft
-        <> printButton
-        <> [ dockButton false Icon.Restart "Restart" RestartClicked [ ARIA.hasPopup "dialog" ] ]
-        <> [ dockButton false Icon.Help "Help" HelpClicked [ ARIA.hasPopup "dialog" ] ]
+  [ HH.div [ css "flex flex-wrap justify-end gap-1 justify-self-end print:hidden", ARIA.role "group", ARIA.label "House actions" ]
+      [ primaryAction
+      , toolbarButton Button.Secondary [ ARIA.hasPopup "dialog", HE.onClick (const RestartClicked) ] Icon.Restart "Restart"
+      , toolbarButton Button.Secondary [ ARIA.hasPopup "dialog", HE.onClick (const HelpClicked) ] Icon.Help "Help"
+      ]
   , HH.img
       [ css "house-illustration mx-auto block h-auto w-full max-w-5xl"
       , HP.src "./stilt-house.webp"
@@ -279,33 +280,28 @@ renderHouse draft pillars = HH.main [ css ("mx-auto grid max-w-[1200px] gap-6 " 
   where
   boardClass = if isNothing draft then "house-finished" else "print:hidden"
 
-  finishButton house =
-    [ dockButton true Icon.Check "Finish" FinishClicked
-        [ HP.disabled (not $ canFinish house), ARIA.hasPopup "dialog" ]
-    ]
+  toolbarButton variant props glyph label =
+    Button.render HP.ButtonButton variant
+      "grid min-h-13 min-w-14 place-content-center justify-items-center gap-1 rounded-lg border-transparent px-1.5 py-1 text-xs whitespace-nowrap"
+      props
+      [ Icon.render glyph, HH.text label ]
 
-  printButton =
-    if isNothing draft then [ dockButton true Icon.Print "Save as" PrintClicked [ HP.ref printActionRef ] ]
-    else []
-
-  dockButton primary icon label action props = HH.button
-    ( [ css ("grid min-h-13 min-w-14 cursor-pointer place-content-center justify-items-center gap-1 rounded-xl border-0 px-1.5 py-1 text-xs whitespace-nowrap focus-visible:focus-ring disabled:cursor-default disabled:opacity-50 " <> color)
-      , HP.type_ HP.ButtonButton
-      , HE.onClick (const action)
-      ] <> props
-    )
-    [ Icon.render icon, HH.text label ]
-    where
-    color =
-      if primary then "bg-primary text-primary-foreground enabled:hover:bg-primary-hover"
-      else "bg-transparent text-board-control hover:bg-board-subtle"
+  primaryAction = case draft of
+    Just house -> toolbarButton Button.Primary
+      [ HP.disabled (not $ canFinish house)
+      , ARIA.hasPopup "dialog"
+      , HE.onClick (const FinishClicked)
+      ]
+      Icon.Check
+      "Finish"
+    Nothing -> toolbarButton Button.Primary
+      [ HP.ref printActionRef, HE.onClick (const PrintClicked) ]
+      Icon.Print
+      "Save as"
 
 renderFinishDialog :: forall w. HH.HTML w Action
 renderFinishDialog = renderHouseDialog finishDialogRef "Done?" "The pillars will become read-only" "Cancel"
-  [ HH.button
-      [ css (dialogButton true), HP.type_ HP.ButtonButton, HE.onClick (const FinishConfirmed) ]
-      [ HH.text "Complete" ]
-  ]
+  [ Button.text Button.Primary [ HE.onClick (const FinishConfirmed) ] "Complete" ]
 
 renderHouseDialog :: forall w. H.RefLabel -> String -> String -> String -> Array (HH.HTML w Action) -> HH.HTML w Action
 renderHouseDialog ref@(H.RefLabel descriptionId) heading description closeLabel buttons = HH.dialog
@@ -319,16 +315,7 @@ renderHouseDialog ref@(H.RefLabel descriptionId) heading description closeLabel 
   , HH.form [ HP.method HP.Dialog, css "flex flex-wrap justify-end gap-2" ] $ Array.cons closeButton buttons
   ]
   where
-  closeButton = HH.button
-    [ css (dialogButton false)
-    , HP.type_ HP.ButtonSubmit
-    ]
-    [ HH.text closeLabel ]
-
-dialogButton :: Boolean -> String
-dialogButton primary = "rounded-lg border border-solid border-transparent px-3 py-2 focus-visible:focus-ring " <>
-  if primary then "bg-primary font-medium text-primary-foreground hover:bg-primary-hover active:bg-primary-active forced-colors:border-[ButtonText]"
-  else "bg-transparent text-board-control hover:bg-board-subtle"
+  closeButton = Button.submit Button.Secondary [] closeLabel
 
 renderPillarHeading :: forall w action. String -> HH.HTML w action
 renderPillarHeading name = HH.h2
@@ -345,22 +332,17 @@ renderPillar openNote pillarId pillar = HH.section [ css "min-w-0 wrap-anywhere"
   where
   renderEntry
     | canAddNote pillar = HH.form
-        [ css (noteBorder <> " house-note-entry flex bg-board-subtle")
+        [ css (noteBorder <> " house-note-entry flex min-h-10 items-center bg-board-surface pr-1.5 has-placeholder-shown:bg-board-subtle hover:border-board-border-hover [&>button]:hover:border-board-border")
         , HE.onSubmit (NoteSubmitted pillarId)
         ]
         [ HH.input
-            [ css "border-0 bg-transparent text-inherit placeholder:text-board-muted"
+            [ css "self-stretch border-0 bg-transparent pl-2.5 text-inherit placeholder:text-board-muted"
             , HP.type_ HP.InputText
             , HP.ref (noteEntryRef pillarId)
             , HP.placeholder "Write a note…"
             , ARIA.label ("New note for " <> pillar.name)
             ]
-        , HH.button
-            [ css "min-w-9 rounded-md border-0 bg-transparent text-[18px] text-inherit"
-            , HP.type_ HP.ButtonSubmit
-            , ARIA.label ("Add note to " <> pillar.name)
-            ]
-            [ HH.text "+" ]
+        , Button.submitIcon Button.Secondary [] Icon.Plus ("Add note to " <> pillar.name)
         ]
     | otherwise = HH.p
         [ css "m-0 flex min-h-10 items-center rounded-lg text-board-muted focus-visible:focus-ring"
@@ -413,7 +395,7 @@ renderNoteText layout note = HH.span [ css ("min-w-0 flex-1 " <> layout) ]
 renderNoteEditor :: forall w. NotePosition -> String -> Note -> HH.HTML w Action
 renderNoteEditor position pillarName note = HH.div [ css "min-w-0 flex-1" ]
   [ HH.textarea
-      [ css "field-sizing-content min-h-[1.5em] max-h-48 border-0 bg-transparent px-1 py-0.75 wrap-anywhere text-inherit"
+      [ css "field-sizing-content min-h-[1.5em] max-h-48 border-0 bg-transparent px-1 py-0.75 wrap-anywhere text-inherit placeholder:text-board-muted"
       , HP.ref (noteEditorRef position)
       , HP.value note.text
       , HP.rows 1
@@ -424,22 +406,14 @@ renderNoteEditor position pillarName note = HH.div [ css "min-w-0 flex-1" ]
       , HE.handler' keydown (closeOnKey "Enter")
       ]
   , HH.div [ css "mt-1 flex justify-end gap-1" ]
-      [ HH.button
-          [ css (noteControl <> " hover:bg-board-danger-surface hover:text-board-danger")
-          , HP.type_ HP.ButtonButton
-          , HP.title "Remove note"
-          , ARIA.label "Remove note"
-          , HE.onClick (const NoteRemoved)
-          ]
-          [ Icon.render Icon.Trash ]
-      , HH.button
-          [ css (noteControl <> " hover:bg-board-subtle")
-          , HP.type_ HP.ButtonButton
-          , HP.title "Done"
-          , ARIA.label "Done"
-          , HE.onClick (const (NoteClosed Nothing))
-          ]
-          [ Icon.render Icon.Check ]
+      [ Button.icon Button.Danger
+          [ HP.title "Remove note", HE.onClick (const NoteRemoved) ]
+          Icon.Trash
+          "Remove note"
+      , Button.icon Button.Secondary
+          [ HP.title "Done", HE.onClick (const (NoteClosed Nothing)) ]
+          Icon.Check
+          "Done"
       ]
   ]
 
@@ -484,9 +458,6 @@ renderFinishedBoard openNote = case _ of
 
 noteBorder :: String
 noteBorder = "rounded-lg border border-solid border-board-border"
-
-noteControl :: String
-noteControl = "house-note-control inline-grid size-8 cursor-pointer place-items-center rounded-md border border-solid border-transparent bg-transparent p-0 text-board-control"
 
 closeOnKey :: String -> Event -> Maybe Action
 closeOnKey shortcut event = do

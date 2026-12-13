@@ -2,7 +2,9 @@ module App.Onboarding (component) where
 
 import Prelude
 
+import App.UI.Button as Button
 import App.UI.CSS (css)
+import App.UI.Icon as Icon
 import Data.Array as Array
 import Data.Bounded.Generic (genericBottom, genericTop)
 import Data.Enum (class Enum, enumFromTo, pred, succ)
@@ -92,32 +94,29 @@ render { storageNotice, step } = HH.dialog
   , HH.p [ css "sr-only", ARIA.role "status", ARIA.atomic "true" ]
       [ HH.text announcement ]
   , HH.footer [ css "onboarding-footer" ]
-      [ HH.button
-          [ css "onboarding-back"
-          , HP.type_ HP.ButtonButton
-          , ARIA.label "Back"
+      [ Button.render HP.ButtonButton Button.Secondary (circle <> " border-board-border")
+          [ ARIA.label "Back"
           , ARIA.disabled (show (isNothing previous))
           , HP.tabIndex (if isNothing previous then -1 else 0)
           , HE.handler' click (const (Navigated <<< GoTo <$> previous))
           ]
-          [ HH.span [ css "onboarding-icon", ARIA.hidden "true" ] [ HH.text "←" ] ]
+          [ Icon.render Icon.ArrowLeft ]
       , HH.div [ css "onboarding-dots", ARIA.hidden "true" ] $ steps <#> \item ->
           HH.span [ css (if item == step then "onboarding-dot onboarding-dot-current" else "onboarding-dot") ] []
-      , HH.button
-          [ css "onboarding-next"
-          , HP.type_ HP.ButtonButton
-          , ARIA.label forward.label
+      , Button.render HP.ButtonButton Button.Primary (circle <> " border-transparent")
+          [ ARIA.label forward.label
           , HE.onClick (const (Navigated forward.destination))
           ]
-          [ HH.span [ css "onboarding-icon", ARIA.hidden "true" ] [ HH.text forward.icon ] ]
+          [ Icon.render forward.icon ]
       ]
   , maybe (HH.text "") (\notice -> HH.p [ css "onboarding-notice", ARIA.role "status" ] [ HH.text notice ]) storageNotice
   ]
   where
+  circle = "grid size-11 shrink-0 place-items-center rounded-full p-0"
   previous = pred step
   forward = case succ step of
-    Just next -> { destination: GoTo next, label: "Next", icon: "→" }
-    Nothing -> { destination: Finish, label: "Finish onboarding", icon: "✓" }
+    Just next -> { destination: GoTo next, label: "Next", icon: Icon.ArrowRight }
+    Nothing -> { destination: Finish, label: "Finish onboarding", icon: Icon.Check }
   index = genericFromEnum step
   announcement = "Step " <> show (index + 1) <> " of " <> show (Array.length steps) <> ". "
     <> stepText step

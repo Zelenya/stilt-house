@@ -4,6 +4,7 @@ import Prelude
 
 import App.Pillars (PillarId, Pillars(..))
 import App.Pillars as Pillars
+import App.UI.Button as Button
 import App.UI.CSS (css)
 import App.UI.Combobox as Combobox
 import App.UI.Icon as Icon
@@ -122,14 +123,12 @@ render state = case state.mode of
         , HP.attr (HH.AttrName "autofocus") ""
         ]
         [ HH.text "What are the 4 areas you'd like to focus on?" ]
-    , HH.button
-        [ HP.type_ HP.ButtonButton
-        , css "ml-auto grid size-8 place-items-center rounded-lg border-0 bg-transparent text-board-muted hover:bg-board-subtle focus-visible:focus-ring min-[360px]:absolute min-[360px]:-top-1 min-[360px]:right-0"
-        , ARIA.label "Help"
-        , ARIA.hasPopup "dialog"
-        , HE.onClick (const HelpClicked)
+    , HH.div [ css "ml-auto w-fit min-[360px]:absolute min-[360px]:-top-1 min-[360px]:right-0" ]
+        [ Button.icon Button.Secondary
+            [ ARIA.hasPopup "dialog", HE.onClick (const HelpClicked) ]
+            Icon.Help
+            "Help"
         ]
-        [ Icon.render Icon.Help ]
     ]
 
   fields = HH.div [ css "grid gap-2" ] (renderPillar <$> Pillars.entries state.names)
@@ -138,22 +137,12 @@ render state = case state.mode of
     FirstHouse -> [ confirmButton "Create house" ]
     ReplacementHouse -> [ cancelButton, confirmButton "Replace house" ]
 
-  cancelButton = HH.button
-    [ HP.type_ HP.ButtonButton
-    , css (buttonClass <> " bg-transparent text-board-control hover:bg-board-subtle")
-    , HE.onClick (const CancelRequested)
-    ]
-    [ HH.text "Cancel" ]
+  cancelButton = Button.text Button.Secondary [ HE.onClick (const CancelRequested) ] "Cancel"
 
-  confirmButton label = HH.button
-    [ HP.type_ HP.ButtonButton
-    , css (buttonClass <> " bg-primary font-medium text-primary-foreground enabled:hover:bg-primary-hover enabled:active:bg-primary-active disabled:bg-board-subtle disabled:text-board-muted forced-colors:border-[ButtonText]")
-    , HP.disabled (isNothing $ validateNames state.names)
+  confirmButton = Button.text Button.Primary
+    [ HP.disabled (isNothing $ validateNames state.names)
     , HE.onClick (const ConfirmClicked)
     ]
-    [ HH.text label ]
-
-  buttonClass = "rounded-lg border border-solid border-transparent px-3 py-2 focus-visible:focus-ring"
 
   renderPillar { id, value } = HH.slot (Proxy :: Proxy "choice") id Combobox.component
     { id: "pillar-" <> number

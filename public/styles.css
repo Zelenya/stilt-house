@@ -6,6 +6,10 @@
 @source "../src";
 @source "./index.html";
 
+/* Back stays focused when it becomes unavailable so the dialog still receives arrow keys */
+@custom-variant button-disabled (&:is(:disabled, [aria-disabled="true"]));
+@custom-variant button-enabled (&:enabled:not([aria-disabled="true"]));
+
 @theme {
   --color-primary: #f3d8c7;
   --color-primary-hover: #eeccba;
@@ -14,6 +18,7 @@
   --color-accent: #97583d;
   --color-accent-surface: #fae8dc;
   --color-page-background: #dcd7d0;
+  --color-board-foreground: #302b25;
   --color-board-surface: #fffdf9;
   --color-board-subtle: #ede9e2;
   --color-board-border: #aaa296;
@@ -39,7 +44,7 @@
     --page-margin: 24px;
     margin: var(--page-margin);
     font: 14px/1.5 system-ui, sans-serif;
-    color: #222;
+    color: var(--color-board-foreground);
     background: var(--color-page-background);
   }
 
@@ -74,7 +79,8 @@
     cursor: pointer;
   }
 
-  button:disabled {
+  button:disabled,
+  button[aria-disabled="true"] {
     cursor: default;
   }
 }
@@ -83,6 +89,14 @@
 
   .lucide-alert {
     mask-image: url("lucide-static/icons/circle-alert.svg");
+  }
+
+  .lucide-arrow-left {
+    mask-image: url("lucide-static/icons/arrow-left.svg");
+  }
+
+  .lucide-arrow-right {
+    mask-image: url("lucide-static/icons/arrow-right.svg");
   }
 
   .lucide-check {
@@ -95,6 +109,10 @@
 
   .lucide-help {
     mask-image: url("lucide-static/icons/circle-question-mark.svg");
+  }
+
+  .lucide-plus {
+    mask-image: url("lucide-static/icons/plus.svg");
   }
 
   .lucide-print {
@@ -141,8 +159,6 @@
   .house-note-card:has(> .house-note:focus-visible),
   .house-note-editor:has(textarea:focus-visible),
   .house-note-entry:has(> input:focus-visible),
-  .house-note-entry button:focus-visible,
-  .house-note-control:focus-visible,
   .house-note-control:has(> input:focus-visible) {
     @apply focus-ring;
   }
@@ -174,8 +190,8 @@
   }
 
   .onboarding-footer {
-    display: grid;
-    grid-template-columns: 1fr auto 1fr;
+    display: flex;
+    justify-content: space-between;
     align-items: center;
     gap: .5rem;
     margin-top: clamp(1rem, 4vw, 1.5rem);
@@ -238,65 +254,6 @@
     transform: scale(1.15);
   }
 
-  .onboarding button {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 2.75rem;
-    min-height: 2.75rem;
-    padding: 0;
-    border: 1px solid;
-    border-radius: 99px;
-    font-weight: 600;
-    -webkit-tap-highlight-color: transparent;
-  }
-
-  .onboarding button:focus-visible {
-    outline: 2px solid var(--color-accent);
-    outline-offset: 3px;
-  }
-
-  .onboarding-icon {
-    font-size: 1.1rem;
-    font-weight: 400;
-    line-height: 1;
-  }
-
-  .onboarding .onboarding-back {
-    justify-self: start;
-    border-color: var(--color-board-border);
-    color: var(--color-board-control);
-    background: var(--color-board-surface);
-  }
-
-  .onboarding-back:hover:not([aria-disabled="true"]) {
-    background: var(--color-board-subtle);
-  }
-
-  .onboarding-back:active:not([aria-disabled="true"]) {
-    background: var(--color-accent-surface);
-  }
-
-  .onboarding-back[aria-disabled="true"] {
-    opacity: .45;
-    cursor: default;
-  }
-
-  .onboarding .onboarding-next {
-    justify-self: end;
-    border-color: transparent;
-    color: var(--color-primary-foreground);
-    background: var(--color-primary);
-  }
-
-  .onboarding-next:hover {
-    background: var(--color-primary-hover);
-  }
-
-  .onboarding-next:active {
-    background: var(--color-primary-active);
-  }
-
   .onboarding-notice {
     margin: 1rem var(--gutter) 0;
     color: var(--color-board-danger);
@@ -325,18 +282,9 @@
     .onboarding-dot {
       transition: transform 200ms ease, background-color 200ms ease, border-color 200ms ease;
     }
-
-    .onboarding-back,
-    .onboarding-next {
-      transition: background-color 150ms ease;
-    }
   }
 
   @media (forced-colors: active) {
-    .onboarding .onboarding-next {
-      border-color: ButtonText;
-    }
-
     .onboarding-dot-current {
       forced-color-adjust: none;
       border-color: Highlight;

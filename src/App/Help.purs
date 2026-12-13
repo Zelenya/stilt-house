@@ -2,6 +2,7 @@ module App.Help (Tab(..), Query(..), component) where
 
 import Prelude
 
+import App.UI.Button as Button
 import App.UI.CSS (css)
 import App.UI.Icon as Icon
 import Data.Enum.Generic (genericFromEnum, genericPred, genericSucc)
@@ -65,13 +66,7 @@ render selected = HH.dialog
   ]
   [ HH.header [ css "flex flex-row-reverse items-center justify-between border-0 border-b border-solid border-board-subtle px-3 pt-1 sm:px-5" ]
       [ HH.form [ HP.method HP.Dialog ]
-          [ HH.button
-              [ HP.type_ HP.ButtonSubmit
-              , ARIA.label "Close help"
-              , css "grid size-8 place-items-center rounded-lg border-0 bg-transparent text-board-muted hover:bg-board-subtle focus-visible:focus-ring"
-              ]
-              [ Icon.render Icon.Close ]
-          ]
+          [ Button.submitIcon Button.Secondary [] Icon.Close "Close help" ]
       , HH.div [ css "flex gap-2 sm:gap-4", ARIA.role "tablist", ARIA.label "Help topics" ] (renderTab <$> tabs)
       ]
   , HH.div [ css "grid min-h-0" ] (renderPanel <$> tabs)

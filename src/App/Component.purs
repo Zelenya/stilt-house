@@ -5,6 +5,7 @@ import Prelude
 import App.House as House
 import App.Onboarding as Onboarding
 import App.Storage as Storage
+import App.UI.CSS (css)
 import Data.Array as Array
 import Data.Either (either, fromRight)
 import Data.Maybe (Maybe(..), maybe)
@@ -73,7 +74,7 @@ render state = case state.onboarding of
 renderStorageStatus :: forall w action. State -> HH.HTML w action
 renderStorageStatus state = case notices of
   [] -> HH.text ""
-  _ -> HH.p [ ARIA.role "status" ] [ HH.text (joinWith " " notices) ]
+  _ -> HH.p [ css "text-board-danger", ARIA.role "status" ] [ HH.text (joinWith " " notices) ]
   where
   notices = Array.catMaybes
     [ onboardingErrorMessage state

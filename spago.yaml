@@ -15,6 +15,7 @@ package:
     - tuples
     - either
     - exceptions
+    - dom-indexed
     - web-dom
     - web-storage
     - web-uievents
