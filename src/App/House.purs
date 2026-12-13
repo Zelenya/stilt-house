@@ -12,6 +12,7 @@ module App.House
 
 import Prelude
 
+import App.Help as Help
 import App.Pillars (PillarId, Pillars)
 import App.Pillars as Pillars
 import App.SetupPillars as Setup
@@ -70,7 +71,7 @@ data Board = DraftBoard Draft | FinishedBoard Finished
 data Action
   = Initialized
   | PageClicked { document :: Node.Node, clicked :: Element.Element }
-  | SetupFinished Setup.Output
+  | SetupEvent Setup.Output
   | NoteSubmitted PillarId Event
   | NoteOpened NotePosition
   | NoteClosed (Maybe Event)
@@ -87,7 +88,10 @@ type NotePosition = { pillarId :: PillarId, index :: Int }
 
 data NoteCardMode = Collapsed | Expanded
 
-type Slots = (setup :: H.Slot Setup.Query Setup.Output Unit)
+type Slots =
+  ( setup :: H.Slot Setup.Query Setup.Output Unit
+  , help :: H.Slot Help.Query Void Unit
+  )
 
 data Screen = Choosing (Maybe Board) | Showing Board (Maybe NotePosition)
 
@@ -141,19 +145,21 @@ handleAction save action = do
       when attached do
         note <- H.liftEffect (Element.closest (QuerySelector ".house-note, .house-note-editor") clicked)
         when (isNothing note) (H.put $ Showing board Nothing)
-    SetupFinished (Setup.Confirmed names), Choosing _ -> do
+    SetupEvent (Setup.Confirmed names), Choosing _ -> do
       for_ (Pillars.entries names) \{ id } -> do
         field <- getNoteInput id
         for_ field (H.liftEffect <<< Input.setValue "")
       saveBoard (DraftBoard $ newDraft names) Nothing
-    SetupFinished Setup.Cancelled, Choosing previous ->
+    SetupEvent Setup.Cancelled, Choosing previous ->
       for_ previous \board -> H.put (Showing board Nothing)
+    SetupEvent Setup.HelpRequested, Choosing _ ->
+      H.tell (Proxy :: _ "help") unit (Help.Open Help.PickingPillars)
     RestartClicked, Showing board _ ->
       H.put (Choosing $ Just board)
     PrintClicked, Showing (FinishedBoard _) _ ->
       H.liftEffect (HTML.window >>= Window.print)
     HelpClicked, Showing _ _ ->
-      withDialog helpDialogRef Dialog.showModal
+      H.tell (Proxy :: _ "help") unit (Help.Open Help.About)
     NoteSubmitted pillarId event, Showing (DraftBoard draft) openNote -> do
       H.liftEffect (preventDefault event)
       field <- getNoteInput pillarId
@@ -216,16 +222,19 @@ handleAction save action = do
     { notes = fromMaybe pillar.notes (Array.modifyAt index transform pillar.notes) }
 
 render :: forall m. MonadAff m => Screen -> H.ComponentHTML Action Slots m
-render = case _ of
-  Choosing Nothing -> setup Setup.FirstHouse
-  -- Keep the board mounted so Cancel preserves quick-add text
-  Choosing (Just previous) -> HH.div_ (renderBoard Nothing previous <> [ setup Setup.ReplacementHouse ])
-  Showing board openNote -> HH.div_ (renderBoard openNote board)
+render screen = HH.div_ (Array.cons help content)
   where
-  setup mode = HH.slot (Proxy :: Proxy "setup") unit Setup.component mode SetupFinished
+  help = HH.slot_ (Proxy :: _ "help") unit Help.component unit
+  content = case screen of
+    Choosing Nothing -> [ setup Setup.FirstHouse ]
+    -- Keep the board mounted so Cancel preserves quick-add text
+    Choosing (Just previous) -> renderBoard Nothing previous <> [ setup Setup.ReplacementHouse ]
+    Showing board openNote -> renderBoard openNote board
+
+  setup mode = HH.slot (Proxy :: Proxy "setup") unit Setup.component mode SetupEvent
   renderBoard openNote = case _ of
-    DraftBoard draft -> [ renderDraft openNote draft, renderHelpDialog, renderFinishDialog ]
-    FinishedBoard finished -> [ renderFinishedBoard openNote finished, renderHelpDialog ]
+    DraftBoard draft -> [ renderDraft openNote draft, renderFinishDialog ]
+    FinishedBoard finished -> [ renderFinishedBoard openNote finished ]
 
   renderDraft :: forall w. Maybe NotePosition -> Draft -> HH.HTML w Action
   renderDraft openNote house = renderHouse (Just house) $
@@ -297,12 +306,6 @@ renderFinishDialog = renderHouseDialog finishDialogRef "Done?" "The pillars will
       [ css (dialogButton true), HP.type_ HP.ButtonButton, HE.onClick (const FinishConfirmed) ]
       [ HH.text "Complete" ]
   ]
-
-renderHelpDialog :: forall w. HH.HTML w Action
-renderHelpDialog = renderHouseDialog helpDialogRef "TODO (maybe take this out of modal)"
-  "Use the four pillars for areas of your life."
-  "Back"
-  []
 
 renderHouseDialog :: forall w. H.RefLabel -> String -> String -> String -> Array (HH.HTML w Action) -> HH.HTML w Action
 renderHouseDialog ref@(H.RefLabel descriptionId) heading description closeLabel buttons = HH.dialog
@@ -502,9 +505,6 @@ noteEditorRef { pillarId, index } = H.RefLabel ("note-editor-" <> show (Pillars.
 
 finishDialogRef :: H.RefLabel
 finishDialogRef = H.RefLabel "finish-dialog"
-
-helpDialogRef :: H.RefLabel
-helpDialogRef = H.RefLabel "help-dialog"
 
 printActionRef :: H.RefLabel
 printActionRef = H.RefLabel "print-action"

@@ -26,7 +26,8 @@ import Web.HTML.HTMLElement as HTMLElement
 data Mode = FirstHouse | ReplacementHouse
 
 data Query a = Focus a
-data Output = Confirmed (Pillars String) | Cancelled
+
+data Output = Confirmed (Pillars String) | Cancelled | HelpRequested
 
 type Slots = (choice :: forall query. H.Slot query Combobox.Value PillarId)
 
@@ -37,6 +38,7 @@ data Action
   | PillarChanged PillarId Combobox.Value
   | ConfirmClicked
   | CancelRequested
+  | HelpClicked
 
 component :: forall m. MonadAff m => H.Component Query Mode Output m
 component = H.mkComponent
@@ -67,6 +69,7 @@ handleQuery = case _ of
 handleAction :: forall m. MonadAff m => Action -> H.HalogenM State Action Slots Output m Unit
 handleAction = case _ of
   Initialized -> withDialog Dialog.showModal
+  HelpClicked -> H.raise HelpRequested
   PillarChanged target value ->
     H.modify_ \state -> state { names = Pillars.modify target (const value) state.names }
   ConfirmClicked -> do
@@ -119,7 +122,13 @@ render state = case state.mode of
         , HP.attr (HH.AttrName "autofocus") ""
         ]
         [ HH.text "What are the 4 areas you'd like to focus on?" ]
-    , HH.span [ css "ml-auto grid size-8 place-items-center text-board-muted min-[360px]:absolute min-[360px]:-top-1 min-[360px]:right-0" ]
+    , HH.button
+        [ HP.type_ HP.ButtonButton
+        , css "ml-auto grid size-8 place-items-center rounded-lg border-0 bg-transparent text-board-muted hover:bg-board-subtle focus-visible:focus-ring min-[360px]:absolute min-[360px]:-top-1 min-[360px]:right-0"
+        , ARIA.label "Help"
+        , ARIA.hasPopup "dialog"
+        , HE.onClick (const HelpClicked)
+        ]
         [ Icon.render Icon.Help ]
     ]
 

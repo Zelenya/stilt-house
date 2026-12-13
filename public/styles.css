@@ -89,6 +89,10 @@
     mask-image: url("lucide-static/icons/check.svg");
   }
 
+  .lucide-close {
+    mask-image: url("lucide-static/icons/x.svg");
+  }
+
   .lucide-help {
     mask-image: url("lucide-static/icons/circle-question-mark.svg");
   }
@@ -110,7 +114,7 @@
   }
 
   @media screen {
-    body:has(.focus-setup[open]) {
+    body:has(.focus-setup[open], .help[open]) {
       overflow: hidden;
     }
   }
