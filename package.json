@@ -8,7 +8,7 @@
     "npm": "11.16.0"
   },
   "scripts": {
-    "bundle": "spago bundle",
+    "bundle": "spago bundle && spago bundle --module Landing.Main --outfile public/landing.js",
     "build": "npm run bundle && vite build",
     "dev": "npm run bundle && vite",
     "preview": "vite preview",

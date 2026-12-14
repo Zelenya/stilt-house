@@ -13,7 +13,16 @@ export default defineConfig({
   base: "./",
   server: localServer,
   preview: localServer,
-  build: { outDir: "../dist", emptyOutDir: true },
+  build: {
+    outDir: "../dist",
+    emptyOutDir: true,
+    rolldownOptions: {
+      input: {
+        landing: resolve(projectRoot, "public/index.html"),
+        app: resolve(projectRoot, "public/app/index.html"),
+      },
+    },
+  },
   plugins: [tailwindcss(), {
     name: "purescript-watch",
     apply: "serve",
@@ -27,7 +36,7 @@ export default defineConfig({
         clearTimeout(timer);
         timer = setTimeout(() => {
           try {
-            // Serialize builds; Vite refreshes the page when app.js changes.
+            // Serialize builds; Vite refreshes the page when its bundle changes.
             execSync("npm run bundle", { cwd: projectRoot, stdio: "inherit" });
           } catch {
             server.config.logger.error("PureScript build failed. Fix the error and save again.");

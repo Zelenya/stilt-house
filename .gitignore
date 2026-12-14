@@ -3,5 +3,7 @@ node_modules/
 output/
 public/app.js
 public/app.js.map
+public/landing.js
+public/landing.js.map
 .DS_Store
 dist/

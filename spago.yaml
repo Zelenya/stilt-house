@@ -21,7 +21,7 @@ package:
     - web-uievents
     - yoga-json
   bundle:
-    module: Main
+    module: App.Main
     outfile: public/app.js
     platform: browser
 workspace:

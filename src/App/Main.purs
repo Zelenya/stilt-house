@@ -1,4 +1,4 @@
-module Main (main) where
+module App.Main (main) where
 
 import Prelude
 
