@@ -4,6 +4,7 @@ import Prelude
 
 import App.UI.Button as Button
 import App.UI.CSS (css)
+import App.UI.HouseIllustration as Illustration
 import App.UI.Icon as Icon
 import Data.Enum.Generic (genericFromEnum, genericPred, genericSucc)
 import Data.Foldable (for_)
@@ -62,9 +63,9 @@ render :: forall w. Tab -> HH.HTML w Action
 render selected = HH.dialog
   [ HP.ref dialogRef
   , ARIA.label "Help"
-  , css "help m-auto w-[calc(100%-1.5rem)] max-w-[34rem] max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)] overflow-hidden rounded-2xl border border-solid border-board-border bg-board-surface p-0 text-inherit shadow-xl shadow-board-control/15 backdrop:bg-board-control/30 [@media_screen]:open:grid"
+  , css "board-panel m-auto w-[calc(100%-1.5rem)] max-w-[34rem] max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)] overflow-hidden p-0 [@media_screen]:open:grid"
   ]
-  [ HH.header [ css "flex flex-row-reverse items-center justify-between border-0 border-b border-solid border-board-subtle px-3 pt-1 sm:px-5" ]
+  [ HH.header [ css "flex flex-row-reverse items-center justify-between border-0 border-b border-solid border-board-divider px-3 pt-1 sm:px-5" ]
       [ HH.form [ HP.method HP.Dialog ]
           [ Button.submitIcon Button.Secondary [] Icon.Close "Close help" ]
       , HH.div [ css "flex gap-2 sm:gap-4", ARIA.role "tablist", ARIA.label "Help topics" ] (renderTab <$> tabs)
@@ -133,17 +134,9 @@ content = case _ of
     , paragraph "Expand..."
     , paragraph "Don't write down tasks"
     ]
-  Example ->
-    [ HH.img
-        [ css "house-illustration my-auto h-auto w-full shrink-0"
-        , HP.src "./stilt-house.webp"
-        , HP.alt "Watercolor of a wooden house on four stilts above blue waves"
-        , HP.width 756
-        , HP.height 384
-        ]
-    ]
+  Example -> [ Illustration.render Illustration.Help ]
   where
-  heading text = HH.h2 [ css "mb-1 text-base text-board-control" ] [ HH.text text ]
+  heading text = HH.h2 [ css "mb-1 text-base" ] [ HH.text text ]
   paragraph text = HH.p [ css "mt-0 mb-3 last:mb-0" ] [ HH.text text ]
 
 dialogRef :: H.RefLabel

@@ -4,6 +4,7 @@ import Prelude
 
 import App.UI.Button as Button
 import App.UI.CSS (css)
+import App.UI.HouseIllustration as Illustration
 import App.UI.Icon as Icon
 import Data.Array as Array
 import Data.Bounded.Generic (genericBottom, genericTop)
@@ -75,12 +76,13 @@ dialogRef = H.RefLabel "onboarding"
 render :: forall w. State -> HH.HTML w Action
 render { storageNotice, step } = HH.dialog
   [ HP.ref dialogRef
-  , css "onboarding shadow-xl shadow-board-control/15"
+  , css "onboarding board-panel"
   , ARIA.label "Onboarding"
   , HE.handler (EventType "cancel") (const (Navigated Finish))
   , HE.handler' keydown keyAction
   ]
-  [ HH.div
+  [ Illustration.render Illustration.Onboarding
+  , HH.div
       [ css "onboarding-viewport"
       , HP.tabIndex (-1)
       , HP.attr (HH.AttrName "autofocus") ""
@@ -94,7 +96,7 @@ render { storageNotice, step } = HH.dialog
   , HH.p [ css "sr-only", ARIA.role "status", ARIA.atomic "true" ]
       [ HH.text announcement ]
   , HH.footer [ css "onboarding-footer" ]
-      [ Button.render HP.ButtonButton Button.Secondary (circle <> " border-board-border")
+      [ Button.render HP.ButtonButton Button.Secondary (circle <> " border-board-border button-disabled:border-board-divider")
           [ ARIA.label "Back"
           , ARIA.disabled (show (isNothing previous))
           , HP.tabIndex (if isNothing previous then -1 else 0)
@@ -141,13 +143,7 @@ render { storageNotice, step } = HH.dialog
 
   renderStep :: Step -> HH.HTML w Action
   renderStep item = HH.article [ css "onboarding-slide", ARIA.hidden (show (step /= item)) ]
-    [ HH.div
-        [ css "onboarding-art bg-accent-surface"
-        , ARIA.hidden "true"
-        ]
-        []
-    , HH.p_ [ HH.text (stepText item) ]
-    ]
+    [ HH.p_ [ HH.text (stepText item) ] ]
 
 stepText :: Step -> String
 stepText = case _ of

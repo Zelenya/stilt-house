@@ -1,0 +1,307 @@
+@import "./styles.css";
+
+@source "../src/App";
+@source "./app/index.html";
+
+/* Back stays focused when it becomes unavailable so the dialog still receives arrow keys */
+@custom-variant button-disabled (&:is(:disabled, [aria-disabled="true"]));
+@custom-variant button-enabled (&:enabled:not([aria-disabled="true"]));
+
+@theme {
+  --color-*: initial;
+
+  --color-sky: #e8f4f8;
+  --color-water: #709bb5;
+  --color-paper: #e6dccc;
+  --color-sand: #dfcbb5;
+  --color-ink: #1d3038;
+  --color-teal: #285563;
+  --color-rust: #842f20;
+
+  --color-board-foreground: var(--color-ink);
+  --color-board-control: var(--color-ink);
+  --color-board-muted: color-mix(in srgb, var(--color-ink) 82%, var(--color-paper));
+  --color-board-surface: var(--color-paper);
+  --color-board-input-empty: var(--color-sand);
+  --color-board-border: color-mix(in srgb, var(--color-ink) 63%, var(--color-paper));
+  --color-board-border-hover: var(--color-teal);
+  --color-board-divider: color-mix(in srgb, var(--color-ink) 26%, transparent);
+  --color-board-subtle: color-mix(in srgb, var(--color-ink) 10%, transparent);
+  --color-board-disabled: color-mix(in srgb, var(--color-ink) 5%, transparent);
+  --color-board-disabled-label: color-mix(in srgb, var(--color-ink) 65%, transparent);
+
+  --color-primary: var(--color-teal);
+  --color-primary-foreground: var(--color-sky);
+  --color-primary-hover: color-mix(in srgb, var(--color-teal) 65%, var(--color-ink));
+  --color-primary-active: var(--color-ink);
+  --color-accent: var(--color-teal);
+  --color-accent-surface: color-mix(in srgb, var(--color-teal) 18%, transparent);
+  --color-board-danger: var(--color-rust);
+  --color-board-danger-surface: color-mix(in srgb, var(--color-rust) 12%, transparent);
+}
+
+@layer base {
+  body {
+    --page-margin: 24px;
+    margin: var(--page-margin);
+  }
+
+  /* Keep native browser controls instead of applying Tailwind's reset. */
+  button,
+  input,
+  textarea,
+  select {
+    font: inherit;
+    padding: 6px 8px;
+  }
+
+  input,
+  textarea,
+  select {
+    width: 100%;
+    min-width: 0;
+  }
+
+  textarea {
+    display: block;
+    resize: vertical;
+  }
+
+  button {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  button[aria-disabled="true"] {
+    cursor: default;
+  }
+}
+
+@layer components {
+  .board-panel {
+    @apply rounded-2xl border border-solid border-board-divider bg-board-surface text-inherit shadow-xl shadow-board-control/15;
+  }
+
+  .board-panel::backdrop {
+    @apply bg-board-control/30;
+  }
+
+  .board-field {
+    @apply rounded-lg border border-solid border-board-border bg-board-surface hover:border-board-border-hover;
+  }
+
+  .board-field:has(> input:placeholder-shown) {
+    background: var(--color-board-input-empty);
+  }
+
+  .lucide-alert {
+    mask-image: url("lucide-static/icons/circle-alert.svg");
+  }
+
+  .lucide-arrow-left {
+    mask-image: url("lucide-static/icons/arrow-left.svg");
+  }
+
+  .lucide-arrow-right {
+    mask-image: url("lucide-static/icons/arrow-right.svg");
+  }
+
+  .lucide-check {
+    mask-image: url("lucide-static/icons/check.svg");
+  }
+
+  .lucide-close {
+    mask-image: url("lucide-static/icons/x.svg");
+  }
+
+  .lucide-help {
+    mask-image: url("lucide-static/icons/circle-question-mark.svg");
+  }
+
+  .lucide-plus {
+    mask-image: url("lucide-static/icons/plus.svg");
+  }
+
+  .lucide-print {
+    mask-image: url("lucide-static/icons/printer.svg");
+  }
+
+  .lucide-restart {
+    mask-image: url("lucide-static/icons/rotate-ccw.svg");
+  }
+
+  .lucide-trash {
+    mask-image: url("lucide-static/icons/trash.svg");
+  }
+
+  .lucide-weight {
+    mask-image: url("lucide-static/icons/weight.svg");
+  }
+
+  @media screen {
+    html {
+      min-height: 100%;
+    }
+
+    html,
+    .onboarding::backdrop {
+      background: linear-gradient(var(--color-sky), var(--color-water));
+    }
+
+    main > .house-illustration {
+      /* Size the image itself so the edge mask follows the waves on short screens. */
+      width: min(100%, 50svh * 756 / 384);
+    }
+
+    .house-illustration {
+      mix-blend-mode: multiply;
+      filter: contrast(1.2) brightness(1.17) saturate(1.1);
+    }
+
+    body:has(dialog[open]) {
+      overflow: hidden;
+    }
+  }
+
+  .house-illustration {
+    mask-image:
+      linear-gradient(90deg, transparent, currentColor 9%, currentColor 91%, transparent),
+      linear-gradient(transparent, currentColor 4%, currentColor 96%, transparent);
+    mask-composite: intersect;
+  }
+
+  @media print {
+    dialog,
+    dialog::backdrop {
+      display: none;
+    }
+  }
+
+  .house-note:focus-visible,
+  .house-note-card:has(> .house-note:focus-visible),
+  .house-note-editor:has(textarea:focus-visible),
+  .house-note-entry:has(> input:focus-visible),
+  .house-note-control:has(> input:focus-visible) {
+    @apply focus-ring;
+  }
+
+  .house-note-card > .house-note:focus-visible,
+  .house-note-editor textarea:focus-visible,
+  .house-note-entry > input:focus-visible,
+  .house-note-control > input:focus-visible {
+    outline: none;
+  }
+
+  .onboarding {
+    --gutter: clamp(1rem, 5vw, 2rem);
+    --slide-duration: 360ms;
+    width: min(33rem, calc(100% - 2rem));
+    max-width: none;
+    max-height: calc(100% - 2rem);
+    max-height: calc(100dvh - 2rem);
+    padding: var(--gutter) 0 clamp(1rem, 4vw, 1.5rem);
+    overflow: auto;
+  }
+
+  .onboarding-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: .5rem;
+    margin-top: clamp(1rem, 4vw, 1.5rem);
+    padding-inline: var(--gutter);
+  }
+
+  .onboarding-viewport {
+    overflow: clip;
+  }
+
+  .onboarding-viewport:focus {
+    outline: none;
+  }
+
+  .onboarding-track {
+    display: flex;
+    transform: translateX(calc(-100% * var(--step, 0)));
+  }
+
+  .onboarding-slide {
+    flex: 0 0 100%;
+    min-width: 0;
+    padding-inline: var(--gutter);
+  }
+
+  .onboarding-slide[aria-hidden="true"] {
+    visibility: hidden;
+  }
+
+  .onboarding-art {
+    display: block;
+    width: min(100% - 2 * var(--gutter), 28dvh * 756 / 384);
+    height: auto;
+    margin: 0 auto clamp(1rem, 5vw, 1.5rem);
+  }
+
+  .onboarding-slide p {
+    margin: 0;
+    color: var(--color-board-muted);
+    font-size: .975rem;
+    line-height: 1.6;
+  }
+
+  .onboarding-dots {
+    display: flex;
+    gap: .5rem;
+  }
+
+  .onboarding-dot {
+    width: .5rem;
+    height: .5rem;
+    border: 1px solid var(--color-board-border);
+    border-radius: 50%;
+  }
+
+  .onboarding-dot-current {
+    border-color: var(--color-accent);
+    background: var(--color-accent);
+    transform: scale(1.15);
+  }
+
+  .onboarding-notice {
+    margin: 1rem var(--gutter) 0;
+    color: var(--color-board-danger);
+  }
+
+  @keyframes onboarding-enter {
+    from {
+      opacity: 0;
+      transform: translateY(.625rem) scale(.985);
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .onboarding[open] {
+      animation: onboarding-enter 240ms cubic-bezier(.2, .8, .2, 1);
+    }
+
+    .onboarding-track {
+      transition: transform var(--slide-duration) cubic-bezier(.22, 1, .36, 1);
+    }
+
+    .onboarding-slide[aria-hidden="true"] {
+      transition: visibility 0s var(--slide-duration);
+    }
+
+    .onboarding-dot {
+      transition: transform 200ms ease, background-color 200ms ease, border-color 200ms ease;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .onboarding-dot-current {
+      forced-color-adjust: none;
+      border-color: Highlight;
+      background: Highlight;
+    }
+  }
+}

@@ -104,13 +104,13 @@ render state = case state.mode of
     [ HH.div [ css ("w-full " <> panel) ] content ]
   ReplacementHouse -> HH.dialog
     [ HP.ref dialogRef
-    , css ("focus-setup w-[calc(100%_-_1.5rem)] max-h-[calc(100%_-_2rem)] overflow-visible shadow-xl shadow-board-control/15 backdrop:bg-board-control/30 [@media(max-height:38rem)]:overflow-auto " <> panel)
+    , css ("w-[calc(100%_-_1.5rem)] max-h-[calc(100%_-_2rem)] overflow-visible [@media(max-height:38rem)]:overflow-auto " <> panel)
     , ARIA.labelledBy "setup-title"
     , HE.handler (EventType "cancel") (const CancelRequested)
     ]
     content
   where
-  panel = "max-w-120 rounded-2xl border border-solid border-board-border bg-board-surface px-3 py-5 text-inherit sm:px-6"
+  panel = "board-panel max-w-120 px-3 py-5 sm:px-6"
 
   content = [ heading, fields, actions ]
 

@@ -1,3 +1,24 @@
+@import "./styles.css";
+
+@source "../src/Landing";
+@source "./index.html";
+
+@theme {
+  --color-*: initial;
+
+  --color-primary: #f3d8c7;
+  --color-primary-hover: #eeccba;
+  --color-primary-active: #e7bea8;
+  --color-primary-foreground: #634639;
+  --color-accent: #97583d;
+  --color-accent-surface: #fae8dc;
+  --color-board-foreground: #302b25;
+  --color-board-surface: #fffdf9;
+  --color-board-border: #aaa296;
+  --color-board-muted: #625a50;
+  --color-board-control: #554e44;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   html {
     scroll-behavior: smooth;
@@ -8,8 +29,15 @@
   opacity: var(--link-opacity);
 }
 
+.cover > a {
+  z-index: 1;
+}
+
 .landing {
-  --travel: calc(var(--progress) * (2 - var(--progress)));
+  --chapter-width: 34%;
+  --chapter-gutter: 5%;
+  font-family: ui-rounded, "Avenir Next", "Trebuchet MS", system-ui, sans-serif;
+  color: var(--color-board-control);
 }
 
 .cover {
@@ -22,106 +50,210 @@
 
 .cover h1 {
   text-align: center;
-  font-size: clamp(2rem, min(6vw, 9svh), 5.5rem);
+  font-size: clamp(1.5rem, min(4.4vw, 6.5svh), 4rem);
   align-self: start;
-  margin-top: max(0px, 20svh - 5rem);
+  margin-top: max(0px, 22svh - 5rem);
+}
+
+.example-house {
+  --hero-center: 65svh;
+  --art-width: min(61vw, 87svh, 52rem);
+  --half-house: calc(var(--art-width) * 192 / 756);
+  /* Hold the full example in the center from 40% to 110% of the cover height. */
+  --lift: min(1, var(--progress) / .4);
+  --shift: clamp(0, (var(--progress) - 1.1) / .4, 1);
+  --travel: calc(var(--shift) * var(--shift) * (3 - 2 * var(--shift)));
+  position: fixed;
+  left: 50%;
+  top: var(--hero-center);
+  width: min(64vw, 60rem);
+  margin: 0;
+  /* Start centered on the painting, then center the entire labeled figure. */
+  transform: translate(-50%, calc((var(--lift) - 1) * var(--half-house) - var(--lift) * (50% + 10svh)))
+    translateX(calc(18vw * var(--travel)))
+    scale(calc(1 - .1 * var(--travel)));
 }
 
 .watercolor {
-  position: fixed;
-  pointer-events: none;
-  left: 50%;
-  top: 65svh;
-  width: min(61%, 87svh, 52rem);
+  display: block;
+  margin-inline: auto;
+  width: var(--art-width);
   height: auto;
-  transform: translate(-50%, -50%)
-    translate(calc(23vw * var(--travel)), calc(-15svh * var(--travel)))
-    scale(calc(1 - .11 * var(--travel)));
   mix-blend-mode: multiply;
   filter: contrast(1.26) brightness(1.055);
-  mask-image:
-    linear-gradient(90deg, transparent, black 17%, black 83%, transparent),
-    linear-gradient(transparent, black 5%, black 91%, transparent);
-  mask-composite: intersect;
+  mask-image: radial-gradient(ellipse 46% 50%, black 90%, transparent 100%);
+}
+
+.example-pillars {
+  display: grid;
+  grid-template-columns: repeat(4, auto);
+  gap: 1em;
+  margin-top: 1em;
+  font-size: clamp(1.125rem, min(1.5vw, 3svh), 1.25rem);
+  line-height: 1.35;
+  text-align: center;
+  text-wrap: balance;
+  opacity: calc(5 * var(--progress) - .7);
+}
+
+.example-pillars h2 {
+  margin: 0 0 .6em;
+  color: var(--color-accent);
+  font-size: 1.15em;
+  font-weight: 500;
+}
+
+.example-pillars ul {
+  display: grid;
+  gap: .6em;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+@media (width > 62rem) and (height > 36rem) and (prefers-reduced-motion: no-preference) {
+  /* Keep the link in the text column, clear of the fixed illustration. */
+  .landing > footer {
+    display: grid;
+    grid-template-columns: var(--chapter-width);
+    justify-content: start;
+    justify-items: center;
+    padding-inline: var(--chapter-gutter);
+  }
+
+  .example-pillars section {
+    /* Each pillar gets a quarter of the centered reading interval. */
+    --fill: calc((var(--progress) - .4) / .7 * 4 - var(--index));
+    position: relative;
+    align-self: start;
+  }
+
+  .example-pillars section:nth-child(1) { --index: 0; }
+  .example-pillars section:nth-child(2) { --index: 1; }
+  .example-pillars section:nth-child(3) { --index: 2; }
+  .example-pillars section:nth-child(4) { --index: 3; }
+
+  .example-pillars section::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: -.5em -.4em;
+    border-radius: .7em;
+    background: var(--color-accent-surface);
+    opacity: calc(1 - abs(var(--fill) - .5));
+  }
+
+  .example-pillars h2 {
+    position: relative;
+    width: fit-content;
+    margin-inline: auto;
+  }
+
+  .example-pillars h2::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 -.15em;
+    height: .12em;
+    border-radius: 50%;
+    background: currentColor;
+    transform-origin: left;
+    transform: scaleX(clamp(0, var(--fill), 1));
+    opacity: calc(1 - var(--shift));
+  }
 }
 
 #how-it-works {
-  padding: 16svh 7% 6svh;
+  scroll-margin-top: 51svh;
+  padding: 116svh var(--chapter-gutter) 6svh;
 }
 
 .chapter {
   display: grid;
   align-items: center;
-  width: 46%;
+  width: var(--chapter-width);
   min-height: 60svh;
   padding-block: 2rem;
-  font-size: clamp(1.125rem, 1.9vw, 1.875rem);
+  font-size: clamp(1.125rem, 1.65vw, 1.625rem);
 }
 
 @media (max-width: 48rem) and (orientation: portrait) {
   .cover h1 {
-    font-size: clamp(1.75rem, min(8.5vw, 6.5svh), 3.25rem);
+    font-size: clamp(1.375rem, min(7.2vw, 6svh), 3rem);
     margin-top: max(0px, 23svh - 5rem);
   }
 
-  .landing::before {
-    content: "";
-    position: fixed;
-    inset: 0 0 auto;
-    height: 47svh;
-    z-index: 1;
-    pointer-events: none;
-    background: linear-gradient(var(--color-board-surface) 90%, transparent);
-    opacity: calc(3 * var(--travel) - 1);
-  }
-
-  .watercolor {
-    z-index: 2;
-    top: 63svh;
-    width: min(100%, 56svh);
-    transform: translate(-50%, -50%)
-      translate(calc(4vw * var(--travel)), calc(-34svh * var(--travel)))
-      scale(calc(1 - .08 * var(--travel)));
-  }
-
-  #how-it-works {
-    padding-top: 28svh;
-    scroll-margin-top: 20svh;
-  }
-
-  .chapter {
-    width: 100%;
-    min-height: 38svh;
-    font-size: clamp(1.125rem, 4.6vw, 1.375rem);
+  .example-house {
+    --art-width: min(100vw, 56svh);
+    --hero-center: 63svh;
   }
 }
 
 @media (max-height: 25rem) {
   .cover h1 {
-    font-size: min(5vw, 7svh);
+    font-size: min(4.4vw, 6.5svh);
   }
 
-  .watercolor {
-    width: 65svh;
+  .example-house {
+    --art-width: 65svh;
+  }
+}
+
+@media (max-width: 62rem), (max-height: 36rem), (prefers-reduced-motion: reduce) {
+  #how-it-works {
+    padding: 0 0 6svh;
+    scroll-margin-top: max(5rem, 16svh);
+  }
+
+  .example-house {
+    --intro: min(1, var(--progress) / .8);
+    --shift: max(0, 2 * var(--intro) - 1);
+    position: static;
+    width: min(100%, 52rem);
+    margin-inline: auto;
+    transform-origin: top center;
+    transform: translateY(calc((var(--intro) - 1) * (100svh - var(--hero-center) + var(--half-house))))
+      translateX(calc(2vw * var(--travel)))
+      scale(calc(1 - .1 * var(--travel)));
+  }
+
+  .example-pillars {
+    padding-inline: 5%;
+  }
+
+  .chapter {
+    width: min(86%, 36rem);
+    margin-inline: auto;
+    min-height: 38svh;
+    font-size: clamp(1.125rem, 4.6vw, 1.375rem);
+  }
+}
+
+@media (max-width: 48rem) {
+  .example-pillars {
+    grid-template-columns: 1fr;
+    text-align: left;
+    text-wrap: pretty;
+  }
+
+  .example-pillars section {
+    display: grid;
+    grid-template-columns: 28% 1fr;
+    gap: .5em;
+  }
+
+  .example-pillars ul {
+    gap: .25em;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .landing {
-    --travel: 0;
+  .example-house {
+    transform: none;
+    margin-top: calc(var(--hero-center) - 100svh - var(--half-house));
   }
 
-  .watercolor {
-    position: absolute;
-  }
-
-  .chapter {
-    width: min(100%, 36rem);
-    margin-inline: auto;
-  }
-
-  #how-it-works {
-    padding-top: 5rem;
-    scroll-margin-top: 0;
+  .example-pillars {
+    margin-top: calc(100svh - var(--hero-center) - var(--half-house));
+    opacity: 1;
   }
 }

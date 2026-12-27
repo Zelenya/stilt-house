@@ -18,6 +18,7 @@ import App.Pillars as Pillars
 import App.SetupPillars as Setup
 import App.UI.Button as Button
 import App.UI.CSS (css)
+import App.UI.HouseIllustration as Illustration
 import App.UI.Icon as Icon
 import Data.Array as Array
 import Data.Foldable (any, for_)
@@ -262,23 +263,17 @@ finishDraft draft = Finished $ draft <#> \pillar ->
     if text == "" then Nothing else Just (note { text = text })
 
 renderHouse :: forall w. Maybe Draft -> Array (HH.HTML w Action) -> HH.HTML w Action
-renderHouse draft pillars = HH.main [ css ("mx-auto grid max-w-[1200px] gap-6 " <> boardClass) ]
+renderHouse draft pillars = HH.main [ css ("mx-auto grid max-w-[1200px] gap-6" <> printClass) ]
   [ HH.div [ css "flex flex-wrap justify-end gap-1 justify-self-end print:hidden", ARIA.role "group", ARIA.label "House actions" ]
       [ primaryAction
       , toolbarButton Button.Secondary [ ARIA.hasPopup "dialog", HE.onClick (const RestartClicked) ] Icon.Restart "Restart"
       , toolbarButton Button.Secondary [ ARIA.hasPopup "dialog", HE.onClick (const HelpClicked) ] Icon.Help "Help"
       ]
-  , HH.img
-      [ css "house-illustration mx-auto block h-auto w-full max-w-5xl"
-      , HP.src "./stilt-house.webp"
-      , HP.alt "Watercolor of a wooden house on four stilts above blue waves"
-      , HP.width 756
-      , HP.height 384
-      ]
+  , Illustration.render Illustration.Board
   , HH.div [ css "grid grid-cols-1 gap-6 min-[501px]:grid-cols-2 min-[901px]:grid-cols-4 print:grid-cols-4 print:gap-4" ] pillars
   ]
   where
-  boardClass = if isNothing draft then "house-finished" else "print:hidden"
+  printClass = if isNothing draft then "" else " print:hidden"
 
   toolbarButton variant props glyph label =
     Button.render HP.ButtonButton variant
@@ -308,7 +303,7 @@ renderHouseDialog ref@(H.RefLabel descriptionId) heading description closeLabel 
   [ HP.ref ref
   , ARIA.label heading
   , ARIA.describedBy descriptionId
-  , css "m-auto w-[calc(100%-2rem)] max-w-96 rounded-2xl border border-solid border-board-border bg-board-surface p-4 text-inherit shadow-xl shadow-board-control/15 backdrop:bg-board-control/30"
+  , css "board-panel m-auto w-[calc(100%-2rem)] max-w-96 p-4"
   ]
   [ HH.h2 [ css "mb-1 focus:outline-none", HP.tabIndex (-1), HP.attr (HH.AttrName "autofocus") "" ] [ HH.text heading ]
   , HH.p [ HP.id descriptionId, css "mt-0 mb-4 text-board-muted" ] [ HH.text description ]
@@ -332,7 +327,7 @@ renderPillar openNote pillarId pillar = HH.section [ css "min-w-0 wrap-anywhere"
   where
   renderEntry
     | canAddNote pillar = HH.form
-        [ css (noteBorder <> " house-note-entry flex min-h-10 items-center bg-board-surface pr-1.5 has-placeholder-shown:bg-board-subtle hover:border-board-border-hover [&>button]:hover:border-board-border")
+        [ css "board-field house-note-entry flex min-h-10 items-center pr-1.5"
         , HE.onSubmit (NoteSubmitted pillarId)
         ]
         [ HH.input
@@ -345,7 +340,7 @@ renderPillar openNote pillarId pillar = HH.section [ css "min-w-0 wrap-anywhere"
         , Button.submitIcon Button.Secondary [] Icon.Plus ("Add note to " <> pillar.name)
         ]
     | otherwise = HH.p
-        [ css "m-0 flex min-h-10 items-center rounded-lg text-board-muted focus-visible:focus-ring"
+        [ css "m-0 flex min-h-10 items-center rounded-lg px-2.5 py-1.5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-board-foreground"
         , HP.ref (noteEntryRef pillarId)
         , HP.tabIndex (-1)
         , ARIA.role "status"
@@ -355,10 +350,10 @@ renderPillar openNote pillarId pillar = HH.section [ css "min-w-0 wrap-anywhere"
   renderDraftNote index note = do
     let position = { pillarId, index }
     let editing = openNote == Just position
-    let layout = if editing then "house-note-editor items-start py-[5px]" else "h-10 items-center hover:border-board-border-hover"
+    let layout = if editing then "house-note-editor items-start py-[5px]" else "h-10 items-center"
     let escapeHandler = if editing then [ HE.handler' keydown (closeOnKey "Escape") ] else []
     HH.div
-      ([ css (noteBorder <> " house-note-card flex min-w-0 gap-1 bg-board-surface px-1.5 " <> layout) ] <> escapeHandler)
+      ([ css ("board-field house-note-card flex min-w-0 gap-1 px-1.5 " <> layout) ] <> escapeHandler)
       [ renderWeightToggle position pillar.name note.weight
       , if editing then renderNoteEditor position pillar.name note else renderDraftPreview position note
       ]
@@ -375,7 +370,7 @@ renderPillar openNote pillarId pillar = HH.section [ css "min-w-0 wrap-anywhere"
 
   renderWeightToggle :: NotePosition -> String -> Weight -> HH.HTML w Action
   renderWeightToggle position pillarName weight = HH.label
-    [ css "house-note-control relative grid size-6 shrink-0 cursor-pointer place-items-center rounded-md border border-solid border-board-border bg-transparent text-board-control hover:border-board-border-hover hover:bg-board-subtle has-checked:border-accent has-checked:bg-accent-surface has-checked:text-primary-foreground"
+    [ css "house-note-control relative grid size-6 shrink-0 cursor-pointer place-items-center rounded-md border border-solid border-board-border bg-transparent text-board-control hover:border-board-border-hover hover:bg-board-subtle has-checked:border-accent has-checked:bg-accent-surface has-checked:text-accent"
     , HP.title "Heavy"
     ]
     [ HH.input
@@ -443,21 +438,18 @@ renderFinishedBoard openNote = case _ of
     where
     card cardLayout previewLayout interactions = HH.div [ css "contents print:block" ]
       [ HH.button
-          ( [ css (noteBorder <> " house-note flex w-full min-w-0 gap-2 bg-board-surface px-2.5 text-start text-inherit hover:border-board-border-hover print:contents " <> cardLayout)
+          ( [ css ("board-field house-note flex w-full min-w-0 gap-2 px-2.5 text-start text-inherit print:contents " <> cardLayout)
             , HP.type_ HP.ButtonButton
             , HP.ref (noteCardRef position)
             ] <> interactions
           )
           [ if note.weight == Heavy then
-              HH.span [ css "flex h-[1lh] flex-none items-center text-board-control print:inline" ]
+              HH.span [ css "flex h-[1lh] flex-none items-center text-accent print:inline" ]
                 [ Icon.render Icon.Weight, HH.span [ css "sr-only print:not-sr-only" ] [ HH.text "Heavy " ] ]
             else HH.text ""
           , renderNoteText (previewLayout <> " print:inline print:overflow-visible print:whitespace-pre-wrap print:wrap-anywhere print:text-clip") note
           ]
       ]
-
-noteBorder :: String
-noteBorder = "rounded-lg border border-solid border-board-border"
 
 closeOnKey :: String -> Event -> Maybe Action
 closeOnKey shortcut event = do

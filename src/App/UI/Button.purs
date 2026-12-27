@@ -39,9 +39,9 @@ render :: forall w action. HP.ButtonType -> Variant -> String -> HH.Node HTMLbut
 render buttonType variant layout props =
   HH.button ([ HP.type_ buttonType, css (base <> " " <> colors <> " " <> layout) ] <> props)
   where
-  base = "border border-solid focus-visible:focus-ring button-disabled:bg-board-subtle button-disabled:text-board-muted/90 forced-colors:border-[ButtonText] motion-safe:transition-colors"
+  base = "border border-solid focus-visible:focus-ring button-disabled:bg-board-disabled button-disabled:text-board-disabled-label forced-colors:border-[ButtonText] motion-safe:transition-colors"
 
   colors = case variant of
-    Primary -> "bg-primary font-medium text-primary-foreground button-enabled:hover:bg-primary-hover button-enabled:active:bg-primary-active"
+    Primary -> "bg-primary font-medium text-primary-foreground focus-visible:outline-offset-2 button-enabled:hover:bg-primary-hover button-enabled:active:bg-primary-active"
     Secondary -> "bg-transparent text-board-control button-enabled:hover:bg-board-subtle button-enabled:active:bg-accent-surface"
     Danger -> "bg-transparent text-board-control button-enabled:hover:bg-board-danger-surface button-enabled:hover:text-board-danger button-enabled:active:border-board-danger button-enabled:active:bg-board-danger-surface button-enabled:active:text-board-danger"

@@ -180,7 +180,7 @@ keyAction event = do
 
 render :: forall m. State -> H.ComponentHTML Action () m
 render { input, popup } = HH.div
-  [ css ("relative flex min-h-10 min-w-0 items-center gap-1.5 rounded-lg border border-solid border-board-border bg-board-surface pr-2.5 has-placeholder-shown:bg-board-subtle hover:border-board-border-hover " <> outline) ]
+  [ css ("board-field relative flex min-h-10 min-w-0 items-center gap-1.5 pr-2.5 " <> outline) ]
   [ HH.input $
       [ HP.id input.id
       , css "flex-1 self-stretch rounded-[inherit] border-0 bg-transparent pr-0 pl-2.5 text-inherit placeholder:text-board-muted focus:outline-none"
@@ -256,7 +256,7 @@ render { input, popup } = HH.div
     ( [ HP.id (optionId index)
       , ARIA.role "option"
       , ARIA.selected (show selected)
-      , css "cursor-pointer wrap-anywhere rounded px-2 py-1 aria-selected:bg-primary aria-selected:text-primary-foreground aria-[selected=false]:hover:bg-accent-surface"
+      , css "cursor-pointer wrap-anywhere rounded px-2 py-1 aria-selected:bg-primary aria-selected:text-primary-foreground aria-[selected=false]:hover:bg-board-subtle"
       , HE.handler (EventType "mousedown") OptionPressed
       , HE.onClick (const (OptionChosen option))
       ] <> (if selected then [ HP.ref activeOptionRef ] else [])
