@@ -6,10 +6,8 @@ import App.House as House
 import App.Onboarding as Onboarding
 import App.Storage as Storage
 import App.UI.CSS (css)
-import Data.Array as Array
 import Data.Either (either, fromRight)
 import Data.Maybe (Maybe(..), maybe)
-import Data.String.Common (joinWith)
 import Effect.Aff.Class (class MonadAff)
 import Halogen as H
 import Halogen.HTML as HH
@@ -23,7 +21,6 @@ type Slots =
 
 type State =
   { onboarding :: Storage.OnboardingStatus
-  , onboardingError :: Maybe Storage.StorageError
   , savedHouse :: Maybe House.Board
   , houseError :: Maybe Storage.StorageError
   }
@@ -40,7 +37,6 @@ component = H.mkComponent
 initialState :: Storage.Loaded -> State
 initialState saved =
   { onboarding: fromRight Storage.Pending saved.onboarding
-  , onboardingError: either Just (const Nothing) saved.onboarding
   , savedHouse: fromRight Nothing saved.house
   , houseError: either Just (const Nothing) saved.house
   }
@@ -48,8 +44,8 @@ initialState saved =
 handleAction :: forall output m. MonadAff m => Action -> H.HalogenM State Action Slots output m Unit
 handleAction = case _ of
   OnboardingFinished -> do
-    onboardingError <- Storage.completeOnboarding
-    H.modify_ _ { onboarding = Storage.Complete, onboardingError = onboardingError }
+    void Storage.completeOnboarding
+    H.modify_ _ { onboarding = Storage.Complete }
     H.tell (Proxy :: _ "house") unit House.Focus
   HouseSaveFinished result -> do
     { houseError } <- H.get
@@ -61,31 +57,21 @@ handleAction = case _ of
 
 render :: forall m. MonadAff m => State -> H.ComponentHTML Action Slots m
 render state = case state.onboarding of
-  Storage.Pending -> HH.slot (Proxy :: _ "onboarding") unit Onboarding.component
-    (onboardingErrorMessage state)
-    (const OnboardingFinished)
+  Storage.Pending -> HH.slot (Proxy :: _ "onboarding") unit Onboarding.component unit (const OnboardingFinished)
   Storage.Complete -> HH.div_
-    [ renderStorageStatus state
+    [ renderStorageStatus state.houseError
     , HH.slot (Proxy :: _ "house") unit (House.component saveHouse) state.savedHouse HouseSaveFinished
     ]
   where
   saveHouse board = maybe House.Saved (const House.SaveFailed) <$> Storage.saveHouse board
 
-renderStorageStatus :: forall w action. State -> HH.HTML w action
-renderStorageStatus state = case notices of
-  [] -> HH.text ""
-  _ -> HH.p [ css "text-board-danger", ARIA.role "status" ] [ HH.text (joinWith " " notices) ]
-  where
-  notices = Array.catMaybes
-    [ onboardingErrorMessage state
-    , storageMessage "house" <$> state.houseError
-    ]
+renderStorageStatus :: forall w action. Maybe Storage.StorageError -> HH.HTML w action
+renderStorageStatus = case _ of
+  Nothing -> HH.text ""
+  Just failure -> HH.p [ css "text-board-danger", ARIA.role "status" ] [ HH.text (storageMessage failure) ]
 
-onboardingErrorMessage :: State -> Maybe String
-onboardingErrorMessage state = storageMessage "onboarding progress" <$> state.onboardingError
-
-storageMessage :: String -> Storage.StorageError -> String
-storageMessage subject = case _ of
-  Storage.ReadFailed -> "Couldn’t load " <> subject <> " from the browser storage"
-  Storage.Unrecognized -> "Loaded " <> subject <> " data couldn’t be parsed"
-  Storage.WriteFailed -> "Couldn’t save " <> subject <> " in this browser"
+storageMessage :: Storage.StorageError -> String
+storageMessage = case _ of
+  Storage.ReadFailed -> "If you had a house here, try reloading before you type any names."
+  Storage.Unrecognized -> "Couldn't load the existing house. Try to refresh the page before starting a new house."
+  Storage.WriteFailed -> "We couldn’t save your latest changes in this browser. You may lose them if you leave or reload. Copy any notes you want to keep"

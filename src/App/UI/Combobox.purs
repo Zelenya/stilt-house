@@ -27,6 +27,8 @@ type State = { input :: Input, popup :: Popup }
 type Input =
   { id :: String
   , label :: String
+  , listLabel :: String
+  , placeholder :: String
   , maxLength :: Int
   , options :: Array String
   , validate :: String -> Maybe String
@@ -187,7 +189,7 @@ render { input, popup } = HH.div
       , HP.required true
       , HP.prop (HH.PropName "maxLength") input.maxLength
       , HP.value name
-      , HP.placeholder "Type or select…"
+      , HP.placeholder input.placeholder
       , HP.autocomplete HP.AutocompleteOff
       , ARIA.role "combobox"
       , ARIA.label input.label
@@ -209,9 +211,9 @@ render { input, popup } = HH.div
       ]
       [ HH.text (fromMaybe (if atLimit then "Character limit reached" else "") validationError) ]
   , HH.label
-      [ HP.for input.id, HP.id countId, css ("shrink-0 cursor-text text-xs tabular-nums " <> counterStyle) ]
-      [ HH.text (show used <> "/" <> show input.maxLength)
-      , HH.span [ css "sr-only" ] [ HH.text " characters" ]
+      [ HP.for input.id, HP.id countId, css ("board-support shrink-0 cursor-text tabular-nums " <> counterStyle) ]
+      [ HH.span [ ARIA.hidden "true" ] [ HH.text (show used <> "/" <> show input.maxLength) ]
+      , HH.span [ css "sr-only" ] [ HH.text (show used <> " of " <> show input.maxLength <> " used") ]
       ]
   , case validationError of
       Nothing -> HH.text ""
@@ -226,8 +228,8 @@ render { input, popup } = HH.div
       HH.ul
         [ HP.id listId
         , ARIA.role "listbox"
-        , ARIA.label input.label
-        , css "absolute inset-x-0 top-full z-10 m-0 mt-1 max-h-36 list-none overflow-y-auto rounded-lg border border-solid border-board-border bg-board-surface p-1 shadow-md shadow-board-control/15"
+        , ARIA.label input.listLabel
+        , css "absolute -inset-x-px top-full z-10 m-0 mt-1 max-h-36 list-none overflow-y-auto rounded-lg border border-solid border-board-divider bg-board-surface p-1 shadow-board"
         ]
         (Array.mapWithIndex renderOption options)
     else HH.text ""
@@ -256,7 +258,7 @@ render { input, popup } = HH.div
     ( [ HP.id (optionId index)
       , ARIA.role "option"
       , ARIA.selected (show selected)
-      , css "cursor-pointer wrap-anywhere rounded px-2 py-1 aria-selected:bg-primary aria-selected:text-primary-foreground aria-[selected=false]:hover:bg-board-subtle"
+      , css "cursor-pointer wrap-anywhere rounded px-2 py-1 aria-selected:bg-accent-surface aria-selected:shadow-[inset_3px_0_var(--color-accent)] aria-[selected=false]:hover:bg-board-subtle forced-colors:aria-selected:outline-2"
       , HE.handler (EventType "mousedown") OptionPressed
       , HE.onClick (const (OptionChosen option))
       ] <> (if selected then [ HP.ref activeOptionRef ] else [])

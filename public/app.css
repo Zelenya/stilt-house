@@ -6,6 +6,7 @@
 /* Back stays focused when it becomes unavailable so the dialog still receives arrow keys */
 @custom-variant button-disabled (&:is(:disabled, [aria-disabled="true"]));
 @custom-variant button-enabled (&:enabled:not([aria-disabled="true"]));
+@custom-variant compact-board (@media screen and (901px <= width < 1100px));
 
 @theme {
   --color-*: initial;
@@ -21,14 +22,16 @@
   --color-board-foreground: var(--color-ink);
   --color-board-control: var(--color-ink);
   --color-board-muted: color-mix(in srgb, var(--color-ink) 82%, var(--color-paper));
-  --color-board-surface: var(--color-paper);
-  --color-board-input-empty: var(--color-sand);
-  --color-board-border: color-mix(in srgb, var(--color-ink) 63%, var(--color-paper));
+  --color-board-surface: color-mix(in srgb, var(--color-paper) 68%, var(--color-sky));
+  --color-board-input-empty: color-mix(in srgb, var(--color-sand) 72%, var(--color-sky));
+  --color-board-border: color-mix(in srgb, var(--color-ink) 58%, var(--color-paper));
   --color-board-border-hover: var(--color-teal);
-  --color-board-divider: color-mix(in srgb, var(--color-ink) 26%, transparent);
-  --color-board-subtle: color-mix(in srgb, var(--color-ink) 10%, transparent);
-  --color-board-disabled: color-mix(in srgb, var(--color-ink) 5%, transparent);
-  --color-board-disabled-label: color-mix(in srgb, var(--color-ink) 65%, transparent);
+  --color-board-divider: color-mix(in srgb, var(--color-ink) 15%, transparent);
+  --color-board-subtle: color-mix(in srgb, var(--color-teal) 10%, transparent);
+  --color-board-disabled: color-mix(in srgb, var(--color-ink) 8%, transparent);
+  --color-board-disabled-label: color-mix(in srgb, var(--color-ink) 76%, transparent);
+  --color-board-backdrop: color-mix(in srgb, var(--color-sky) 76%, var(--color-water));
+  --shadow-board: 0 6px 22px color-mix(in srgb, var(--color-teal) 14%, transparent);
 
   --color-primary: var(--color-teal);
   --color-primary-foreground: var(--color-sky);
@@ -44,6 +47,14 @@
   body {
     --page-margin: 24px;
     margin: var(--page-margin);
+    font: 430 1.125rem/1.5 var(--font-sans);
+    letter-spacing: .003em;
+  }
+
+  h1,
+  h2 {
+    font: 540 1.4375rem/1.22 var(--font-sans);
+    letter-spacing: -.006em;
   }
 
   /* Keep native browser controls instead of applying Tailwind's reset. */
@@ -51,8 +62,15 @@
   input,
   textarea,
   select {
-    font: inherit;
     padding: 6px 8px;
+  }
+
+  input,
+  textarea,
+  select,
+  [role="listbox"] {
+    font: 430 1.03125rem/1.4 var(--font-sans);
+    letter-spacing: normal;
   }
 
   input,
@@ -68,6 +86,8 @@
   }
 
   button {
+    font: 590 1rem/1.3 var(--font-sans);
+    letter-spacing: .004em;
     cursor: pointer;
   }
 
@@ -78,12 +98,30 @@
 }
 
 @layer components {
+  .board-label {
+    font: 560 .90625rem/1.25 var(--font-sans);
+    letter-spacing: .008em;
+  }
+
+  .board-support {
+    font: 440 .875rem/1.4 var(--font-sans);
+    letter-spacing: .007em;
+  }
+
+  .house-note,
+  .house-note-entry input,
+  .house-note-editor textarea {
+    font: 420 1.03125rem/1.44 var(--font-sans);
+    letter-spacing: .002em;
+    @apply compact-board:text-[1rem];
+  }
+
   .board-panel {
-    @apply rounded-2xl border border-solid border-board-divider bg-board-surface text-inherit shadow-xl shadow-board-control/15;
+    @apply rounded-2xl border border-solid border-transparent bg-board-surface text-inherit shadow-board;
   }
 
   .board-panel::backdrop {
-    @apply bg-board-control/30;
+    @apply bg-board-backdrop/71;
   }
 
   .board-field {
@@ -104,6 +142,10 @@
 
   .lucide-arrow-right {
     mask-image: url("lucide-static/icons/arrow-right.svg");
+  }
+
+  .lucide-book-open {
+    mask-image: url("lucide-static/icons/book-open.svg");
   }
 
   .lucide-check {
@@ -135,7 +177,91 @@
   }
 
   .lucide-weight {
-    mask-image: url("lucide-static/icons/weight.svg");
+    mask-image: url("./weight-solid.svg");
+  }
+
+  .house-note-control {
+    @apply relative flex min-h-10 max-w-full cursor-pointer items-center justify-center justify-self-start rounded-lg border border-solid border-board-divider px-1.5 text-center text-accent hover:bg-board-subtle has-checked:bg-accent-surface pointer-coarse:min-h-11 @max-[14rem]:px-1 @max-[14rem]:text-sm;
+  }
+
+  /* Keep the existing Tab and Space shortcut without putting controls beside every entry. */
+  .house-note-card:not(.house-note-editor) .house-note-control {
+    @apply order-last shrink-0;
+
+    &:not(:focus-within) {
+      @apply sr-only;
+    }
+  }
+
+  .house-reflecting .house-actions {
+    @apply sticky top-0 z-10;
+  }
+
+  .reflection-hint {
+    @apply max-w-max flex-1 gap-2 rounded-xl bg-board-backdrop px-3 py-2 font-[540] text-balance text-board-foreground;
+  }
+
+  .reflection-hint + div {
+    @apply rounded-xl bg-sky;
+  }
+
+  .reflection-hint .lucide-weight {
+    @apply text-accent;
+  }
+
+  @media (width < 480px) {
+    .reflection-hint {
+      @apply gap-1.5 px-2 py-1.5 text-base leading-tight;
+    }
+  }
+
+  @media (width < 360px) {
+    .house-reflecting .house-actions {
+      @apply -mx-3;
+    }
+
+    .reflection-hint {
+      @apply text-[0.90625rem];
+    }
+  }
+
+  /* Keep unsent text mounted when switching between writing and reflection. */
+  .house-reflecting .house-note-entry,
+  .house-reflecting section > [role="status"] {
+    @apply hidden!;
+  }
+
+  .house-reflecting .house-note {
+    scroll-margin-top: 7rem;
+  }
+
+  .house-reflecting .house-note[aria-pressed="true"] {
+    @apply inset-ring-2 inset-ring-accent;
+  }
+
+  .house-reflecting .house-note:focus-visible {
+    outline-offset: 2px;
+  }
+
+  @media (hover: hover) {
+    .house-note-card > .house-note:hover {
+      background: var(--color-board-subtle);
+    }
+
+    .house-reflecting .house-note[aria-pressed="false"]:hover {
+      @apply inset-ring inset-ring-board-border-hover;
+    }
+  }
+
+  @media (pointer: fine) and (forced-colors: none) {
+    .house-reflecting .house-note[aria-pressed="false"] {
+      cursor: url("./weight-cursor.svg") 2 2, pointer;
+    }
+  }
+
+  .house-note-entry button,
+  .house-note-editor button {
+    @apply min-h-10 min-w-10 pointer-coarse:min-h-11 pointer-coarse:min-w-11;
   }
 
   @media screen {
@@ -151,6 +277,10 @@
     main > .house-illustration {
       /* Size the image itself so the edge mask follows the waves on short screens. */
       width: min(100%, 50svh * 756 / 384);
+    }
+
+    main.house-reflecting > .house-illustration {
+      width: min(65%, 36svh, 260px);
     }
 
     .house-illustration {
@@ -171,6 +301,15 @@
   }
 
   @media print {
+    main section h2 {
+      font-size: 14pt;
+    }
+
+    .house-note {
+      font-size: 11.5pt;
+      line-height: 1.45;
+    }
+
     dialog,
     dialog::backdrop {
       display: none;
@@ -179,8 +318,8 @@
 
   .house-note:focus-visible,
   .house-note-card:has(> .house-note:focus-visible),
-  .house-note-editor:has(textarea:focus-visible),
-  .house-note-entry:has(> input:focus-visible),
+  .house-note-editor:has(textarea:focus),
+  .house-note-entry:has(> input:focus),
   .house-note-control:has(> input:focus-visible) {
     @apply focus-ring;
   }
@@ -245,8 +384,6 @@
   .onboarding-slide p {
     margin: 0;
     color: var(--color-board-muted);
-    font-size: .975rem;
-    line-height: 1.6;
   }
 
   .onboarding-dots {
@@ -265,11 +402,6 @@
     border-color: var(--color-accent);
     background: var(--color-accent);
     transform: scale(1.15);
-  }
-
-  .onboarding-notice {
-    margin: 1rem var(--gutter) 0;
-    color: var(--color-board-danger);
   }
 
   @keyframes onboarding-enter {

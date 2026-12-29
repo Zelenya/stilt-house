@@ -100,7 +100,7 @@ headingRef = H.RefLabel "pillar-setup-heading"
 render :: forall m. MonadAff m => State -> H.ComponentHTML Action Slots m
 render state = case state.mode of
   FirstHouse -> HH.main
-    [ css "grid min-h-[calc(100dvh_-_2_*_var(--page-margin))] place-items-center max-[420px]:-mx-3" ]
+    [ css "grid min-h-[calc(100dvh_-_2_*_var(--page-margin))] place-items-center max-sm:-mx-3" ]
     [ HH.div [ css ("w-full " <> panel) ] content ]
   ReplacementHouse -> HH.dialog
     [ HP.ref dialogRef
@@ -110,20 +110,20 @@ render state = case state.mode of
     ]
     content
   where
-  panel = "board-panel max-w-120 px-3 py-5 sm:px-6"
+  panel = "board-panel max-w-lg px-3 py-5 sm:px-6"
 
   content = [ heading, fields, actions ]
 
-  heading = HH.header [ css "relative mb-4" ]
+  heading = HH.header [ css "@container relative mb-4 pr-7 sm:pr-10" ]
     [ HH.h1
-        [ css "m-0 text-[clamp(0.8125rem,3.6vw,1.125rem)] leading-tight font-semibold tracking-tight focus:outline-none min-[360px]:pr-8"
+        [ css "m-0 text-balance text-[clamp(1.03125rem,5.5cqi,1.4375rem)] focus:outline-none"
         , HP.id "setup-title"
         , HP.ref headingRef
         , HP.tabIndex (-1)
         , HP.attr (HH.AttrName "autofocus") ""
         ]
         [ HH.text "What are the 4 areas you'd like to focus on?" ]
-    , HH.div [ css "ml-auto w-fit min-[360px]:absolute min-[360px]:-top-1 min-[360px]:right-0" ]
+    , HH.div [ css "absolute top-1/2 -right-1.5 -translate-y-1/2 sm:right-0" ]
         [ Button.icon Button.Secondary
             [ ARIA.hasPopup "dialog", HE.onClick (const HelpClicked) ]
             Icon.Help
@@ -137,7 +137,7 @@ render state = case state.mode of
     FirstHouse -> [ confirmButton "Create house" ]
     ReplacementHouse -> [ cancelButton, confirmButton "Replace house" ]
 
-  cancelButton = Button.text Button.Secondary [ HE.onClick (const CancelRequested) ] "Cancel"
+  cancelButton = Button.text Button.Secondary [ HE.onClick (const CancelRequested) ] "Keep current house"
 
   confirmButton = Button.text Button.Primary
     [ HP.disabled (isNothing $ validateNames state.names)
@@ -146,7 +146,9 @@ render state = case state.mode of
 
   renderPillar { id, value } = HH.slot (Proxy :: Proxy "choice") id Combobox.component
     { id: "pillar-" <> number
-    , label: "Focus area " <> number
+    , label: "Pillar " <> number
+    , listLabel: "Suggestions for pillar " <> number
+    , placeholder: "Pillar name"
     , maxLength: 32
     , validate
     , value

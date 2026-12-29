@@ -36,7 +36,6 @@
 .landing {
   --chapter-width: 34%;
   --chapter-gutter: 5%;
-  font-family: ui-rounded, "Avenir Next", "Trebuchet MS", system-ui, sans-serif;
   color: var(--color-board-control);
 }
 
@@ -51,6 +50,8 @@
 .cover h1 {
   text-align: center;
   font-size: clamp(1.5rem, min(4.4vw, 6.5svh), 4rem);
+  font-weight: 390;
+  letter-spacing: .006em;
   align-self: start;
   margin-top: max(0px, 22svh - 5rem);
 }
@@ -100,7 +101,8 @@
   margin: 0 0 .6em;
   color: var(--color-accent);
   font-size: 1.15em;
-  font-weight: 500;
+  font-weight: 540;
+  letter-spacing: -.006em;
 }
 
 .example-pillars ul {

@@ -61,7 +61,7 @@ render progress = HH.main [ css "landing", HP.style ("--progress: " <> show prog
   [ HH.header [ css "fixed inset-x-0 top-0 z-10 flex justify-end bg-board-surface px-[5%] py-[clamp(0.75rem,3svh,2rem)]" ]
       [ openApp ]
   , HH.section [ HP.ref cover, css "cover" ]
-      [ HH.h1 [ css "m-0 leading-[1.2] font-normal text-balance" ]
+      [ HH.h1 [ css "m-0 leading-[1.2] text-balance" ]
           [ HH.text "Shore up a balanced life"
           , HH.br_
           , HH.text "through "

@@ -12,7 +12,7 @@ import Data.Enum (class Enum, enumFromTo, pred, succ)
 import Data.Enum.Generic (genericFromEnum, genericPred, genericSucc)
 import Data.Foldable (for_)
 import Data.Generic.Rep (class Generic)
-import Data.Maybe (Maybe(..), isJust, isNothing, maybe)
+import Data.Maybe (Maybe(..), isJust, isNothing)
 import Effect.Class (class MonadEffect)
 import Halogen as H
 import Halogen.HTML as HH
@@ -40,15 +40,13 @@ instance Enum Step where
 steps :: Array Step
 steps = enumFromTo bottom top
 
-type State = { storageNotice :: Maybe String, step :: Step }
-
 data Destination = GoTo Step | Finish
 
 data Action = Initialized | Navigated Destination | KeyHandled Event (Maybe Destination)
 
-component :: forall query m. MonadEffect m => H.Component query (Maybe String) Unit m
+component :: forall query m. MonadEffect m => H.Component query Unit Unit m
 component = H.mkComponent
-  { initialState: \storageNotice -> { storageNotice, step: bottom }
+  { initialState: const bottom
   , render
   , eval: H.mkEval H.defaultEval
       { handleAction = handleAction
@@ -56,7 +54,7 @@ component = H.mkComponent
       }
   }
 
-handleAction :: forall m. MonadEffect m => Action -> H.HalogenM State Action () Unit m Unit
+handleAction :: forall m. MonadEffect m => Action -> H.HalogenM Step Action () Unit m Unit
 handleAction = case _ of
   Initialized -> do
     element <- H.getHTMLElementRef dialogRef
@@ -67,14 +65,14 @@ handleAction = case _ of
     for_ destination navigate
   where
   navigate = case _ of
-    GoTo step -> H.modify_ _ { step = step }
+    GoTo step -> H.put step
     Finish -> H.raise unit
 
 dialogRef :: H.RefLabel
 dialogRef = H.RefLabel "onboarding"
 
-render :: forall w. State -> HH.HTML w Action
-render { storageNotice, step } = HH.dialog
+render :: forall w. Step -> HH.HTML w Action
+render step = HH.dialog
   [ HP.ref dialogRef
   , css "onboarding board-panel"
   , ARIA.label "Onboarding"
@@ -111,7 +109,6 @@ render { storageNotice, step } = HH.dialog
           ]
           [ Icon.render forward.icon ]
       ]
-  , maybe (HH.text "") (\notice -> HH.p [ css "onboarding-notice", ARIA.role "status" ] [ HH.text notice ]) storageNotice
   ]
   where
   circle = "grid size-11 shrink-0 place-items-center rounded-full p-0"
@@ -147,7 +144,7 @@ render { storageNotice, step } = HH.dialog
 
 stepText :: Step -> String
 stepText = case _ of
-  Welcome -> "This is not a TODO app. See what’s taking up space in your life and where you want to find more balance"
+  Welcome -> "What’s been on your mind lately?"
   Pillars -> "Pick four areas of your life to focus on for the next couple of days or weeks"
   Notes -> "Write down what’s on your mind under each pillar"
   Finishing -> "Finish ... When you’re ready, start again with a fresh set of pillars."

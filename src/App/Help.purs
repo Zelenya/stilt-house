@@ -22,7 +22,7 @@ import Web.HTML.HTMLElement as HTMLElement
 import Web.UIEvent.KeyboardEvent as Keyboard
 import Web.UIEvent.KeyboardEvent.EventTypes (keydown)
 
-data Tab = About | PickingPillars | Example
+data Tab = About | PickingPillars | Reflection | Example
   derive (Eq, Generic)
 
 data Query a = Open Tab a
@@ -65,18 +65,18 @@ render selected = HH.dialog
   , ARIA.label "Help"
   , css "board-panel m-auto w-[calc(100%-1.5rem)] max-w-[34rem] max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)] overflow-hidden p-0 [@media_screen]:open:grid"
   ]
-  [ HH.header [ css "flex flex-row-reverse items-center justify-between border-0 border-b border-solid border-board-divider px-3 pt-1 sm:px-5" ]
+  [ HH.header [ css "flex flex-row-reverse items-center justify-between px-3 pt-1 pb-px max-[371px]:px-1 sm:px-5" ]
       [ HH.form [ HP.method HP.Dialog ]
           [ Button.submitIcon Button.Secondary [] Icon.Close "Close help" ]
-      , HH.div [ css "flex gap-2 sm:gap-4", ARIA.role "tablist", ARIA.label "Help topics" ] (renderTab <$> tabs)
+      , HH.div [ css "flex flex-wrap gap-x-1 max-[371px]:gap-x-0 sm:gap-x-4", ARIA.role "tablist", ARIA.label "Help topics" ] (renderTab <$> tabs)
       ]
   , HH.div [ css "grid min-h-0" ] (renderPanel <$> tabs)
   ]
   where
-  tabs = [ About, PickingPillars, Example ]
+  tabs = [ About, PickingPillars, Reflection, Example ]
 
   renderTab tab = HH.button
-    [ css "border-0 border-b-2 border-solid border-transparent bg-transparent px-1 py-3 text-sm font-medium text-board-muted hover:text-accent focus-visible:focus-ring aria-selected:border-accent aria-selected:text-accent max-[360px]:text-xs"
+    [ css "board-label border-0 border-b-2 border-solid border-transparent bg-transparent px-1 py-3 text-board-muted hover:bg-board-subtle hover:text-accent focus-visible:focus-ring focus-visible:outline-offset-1 aria-selected:border-accent aria-selected:bg-board-subtle aria-selected:text-accent max-[371px]:text-[0.8125rem]"
     , HP.id (tabId tab)
     , HP.ref (H.RefLabel (tabId tab))
     , HP.type_ HP.ButtonButton
@@ -91,7 +91,7 @@ render selected = HH.dialog
     [ HH.text (label tab) ]
 
   renderPanel tab = HH.div
-    [ css "col-start-1 row-start-1 flex flex-col overflow-auto overscroll-contain p-4 text-[0.9375rem] leading-relaxed text-board-control focus-visible:focus-ring aria-hidden:invisible sm:px-6 sm:py-5"
+    [ css "col-start-1 row-start-1 flex flex-col overflow-auto overscroll-contain p-4 text-board-control focus-visible:focus-ring aria-hidden:invisible sm:px-6 sm:py-5"
     , HP.id (tabId tab <> "-panel")
     , HP.tabIndex 0
     , ARIA.role "tabpanel"
@@ -114,7 +114,8 @@ render selected = HH.dialog
 label :: Tab -> String
 label = case _ of
   About -> "About"
-  PickingPillars -> "Picking pillars"
+  PickingPillars -> "Pillars"
+  Reflection -> "Reflect"
   Example -> "Example"
 
 content :: forall w action. Tab -> Array (HH.HTML w action)
@@ -134,9 +135,18 @@ content = case _ of
     , paragraph "Expand..."
     , paragraph "Don't write down tasks"
     ]
+  Reflection ->
+    [ heading "What feels heavy?"
+    , paragraph "You can mark notes that feel heavy or leave them all as they are."
+    , heading "Adding or removing weight"
+    , paragraph "Choose Finish, then Reflect first. Select a note to give it weight. Select it again to remove the weight."
+    , paragraph "With a keyboard, use Tab to reach a note and Space or Enter to select it."
+    , heading "When you’re ready"
+    , paragraph "Back to writing or Escape returns you to writing and keeps your choices. Choose Finish, then Finish house to make the board read-only."
+    ]
   Example -> [ Illustration.render Illustration.Help ]
   where
-  heading text = HH.h2 [ css "mb-1 text-base" ] [ HH.text text ]
+  heading text = HH.h2 [ css "mb-1" ] [ HH.text text ]
   paragraph text = HH.p [ css "mt-0 mb-3 last:mb-0" ] [ HH.text text ]
 
 dialogRef :: H.RefLabel
